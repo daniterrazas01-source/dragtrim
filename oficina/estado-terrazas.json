@@ -1,0 +1,43 @@
+{
+  "actualizado": "2026-12-02T18:36:46Z",
+  "agentes": [
+    {
+      "id": "terrazas-5c92598c",
+      "nombre": "DragTree 5c92",
+      "persona": "Alberto Terrazas",
+      "area": "terrazas",
+      "actividad": "Esperando instrucciones",
+      "estado": "esperando",
+      "modo": "normal",
+      "dispositivo": "tableta-android",
+      "origen": "tableta-android",
+      "actualizado": "2026-12-02T18:35:50Z",
+      "modelo": "opus",
+      "esfuerzo": "xhigh"
+    },
+    {
+      "id": "terrazas-24a52814",
+      "nombre": "DragTree 24a5",
+      "persona": "Alberto Terrazas",
+      "area": "terrazas",
+      "actividad": "Esperando instrucciones",
+      "estado": "esperando",
+      "modo": "normal",
+      "dispositivo": "tableta-android",
+      "origen": "tableta-android",
+      "actualizado": "2026-12-02T18:36:45Z",
+      "modelo": "opus",
+      "esfuerzo": "high"
+    }
+  ],
+  "archivos_recientes": [
+    {
+      "nombre": "CLAUDE.md",
+      "origen": "tableta-android",
+      "area": "terrazas",
+      "fecha": "2026-11-16T18:49:29Z",
+      "tipo": "editado",
+      "sesion": "a65c5199"
+    }
+  ]
+}
