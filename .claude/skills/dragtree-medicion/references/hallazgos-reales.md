@@ -46,8 +46,8 @@ RT 0.769 (carril izquierdo; el derecho dio roja).
 
 **Lo que se encontró (y cómo comprobarlo otra vez)**
 
-1. **El teléfono se movió al arrancar** (iba suelto, sin soporte: lo confirmó Daniel el 16 nov; para la
-   siguiente lo pondrá en uno)**.** A 0.22 s del arranque hay un golpe (una muestra
+1. **El teléfono se movió al arrancar.** Iba suelto, sin soporte (lo confirmó Daniel; para la siguiente lo
+   pondrá en uno). A 0.22 s del arranque hay un golpe (una muestra
    de 34 m/s²), el giroscopio marca ~12° de giro sobre la vertical y desde ahí el acelerómetro marca
    ~25 % menos empuje que el GPS: integrando solo el acelerómetro el auto llega a 139 km/h, y el GPS
    dice 185. La parte "vertical" sube +1 m/s² mientras el auto acelera: las dos cosas cuadran con el
@@ -87,34 +87,23 @@ fuente/pruebas/datos/reales/dragtrim_20261115_154941/` (con `--cfg '{"fusion":"m
 sale lo de la 0.8.3) y `--cfg '{"rollout_ft":0.8}'` etc. Para probar otra escala de pista, cambiar
 `hitos` y `distancia_final` en `--cfg`.
 
-## Por qué la simulación es optimista
+## Qué falta
 
-`simularSesion` retrasa la velocidad GPS un tiempo fijo (`lag_gps`) y le suma ruido blanco. Un GPS de
-teléfono real además **filtra** la velocidad (Kalman/suavizado del sistema operativo), sobre todo en
-iPhone. Con aceleración constante, un filtro de primer orden con constante τ se ve igual que un
-retraso τ; pero en la salida (aceleración que sube de golpe) y en los cambios de velocidad no, y eso
-puede empujar al modelo a usar la "escala" para compensar, como pasó con −0.29. Hipótesis a probar:
-
-(15 nov 2026: resuelto de otra forma, ver la segunda prueba real: el simulador ya tiene opciones "como
-en la pista" y la fusión por nodos sustituye al modelo deriva + escala. Lo que sigue queda como historia.)
-
-1. Agregar a `simularSesion` una opción `gps_filtro_s` (velocidad GPS = filtro de primer orden de la
-   real, más el retraso) y ver si reproduce: retraso estimado bajo, escala muy negativa, error que
-   crece con la distancia.
-2. Si lo reproduce: probar (a) `latencia_max_s: 1.5`, (b) estimar el retraso con el modelo filtrado,
-   (c) limitar la escala a un rango físico (inclinación de pocos grados ⇒ |escala| < ~0.05).
-3. Validar cada idea con `analizar.js --cfg` en las corridas reales antes de tocar el código, y con
-   `calibrar.js` cuando haya 3+ boletas.
+- Confirmar el largo de la pista (del haz de stage a la meta) y juntar más boletas; si mide 396 m, un ajuste de "pista" en
+  la app.
+- `calibrar.js` todavía busca rollout × retraso fijo de la velocidad. Con la v2.4, que también usa la posición, lo que toca
+  calibrar es rollout y escala de la pista.
+- A Daniel se le recomendó rollout 1.0 (o 0.8) en vez de 0, y soporte firme.
 
 ## Calibrar con boleta (función acordada para la app)
 
 Diseño propuesto (pedir visto bueno a Daniel antes de hacerlo):
 
 - En el historial, en cada corrida: "Agregar boleta" (60 ft, 1/8, 1/4 y velocidades; reacción opcional).
-- Con 3+ corridas con boleta del mismo teléfono: "Calibrar" busca rollout (0–1.5 ft) y retraso fijo
-  (0–1.5 s o automático) que minimizan el RMS de los tiempos, como `calibrar.js`, y muestra el error
+- Con 3+ corridas con boleta del mismo teléfono: "Calibrar" busca el rollout (0–1.5 ft) y la escala de
+  la pista que minimizan el RMS de los tiempos, como `calibrar.js`, y muestra el error
   antes/después y la validación dejando una fuera.
-- Guarda el resultado en Ajustes (rollout + retraso fijo) y permite volver a "automático".
+- Guarda el resultado en Ajustes y permite volver a lo de fábrica.
 - Las velocidades no entran a la calibración (ver arriba).
 - Guardar las boletas dentro de cada corrida en IndexedDB (campo nuevo, opcional) para no romper el
   historial existente; incluirlas en el zip exportado (`boleta_*.json`).

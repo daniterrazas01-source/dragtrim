@@ -33,7 +33,7 @@ Copia de la skill oficial de Graphify 0.9.99 (Graphify-Labs/graphify, Apache 2.0
    dentro de un archivo). Para "quién llama a esto desde otro archivo", confirma con grep.
 9. **Llevarla a otro proyecto** (p. ej. "directory"): copiar esta carpeta a `.claude/skills/graphify/` del
    otro repo, poner `graphify-out/` en su `.gitignore`, hacer su `.graphifyignore` (lo generado, lo de
-   otros autores, imágenes) y agregar a su CLAUDE.md un punto corto como el 15 de Drag Tree.
+   otros autores, imágenes) y agregar a su CLAUDE.md una línea que diga que se usa solo si Daniel la pide.
 
 # /graphify
 

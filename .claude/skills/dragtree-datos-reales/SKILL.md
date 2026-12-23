@@ -5,16 +5,13 @@ description: Analiza corridas reales de Drag Tree (zips exportados con drag_raw_
 
 # Corridas reales contra la boleta
 
-Este es el paso pendiente más importante del proyecto: el algoritmo solo está validado en simulación
-y con **dos** boletas (11 oct y 15 nov 2026, mismo teléfono y pista; la segunda está en
-`fuente/pruebas/datos/reales/`). Cada corrida real con boleta vale mucho; trátala con cuidado.
+Es lo que más le falta al proyecto: el algoritmo solo está validado en simulación y con dos boletas (11 oct y
+15 nov 2026, mismo teléfono y pista; la segunda está en `fuente/pruebas/datos/reales/`).
 
 Desde la v2.4 (15 nov) la fusión es por nodos y usa también la posición GPS; `analizar.js` dice qué
 fusión se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","primer_pico":false}'`.
 
 ## Qué pedirle a Daniel (si falta)
-
-Pídelo en una lista corta y clara, sin jerga:
 
 1. El **zip** que exporta la app de cada corrida (Historial → la corrida → Exportar). No hace falta
    descomprimirlo; si manda varios juntos en otro zip, también sirve.
@@ -23,14 +20,13 @@ Pídelo en una lista corta y clara, sin jerga:
 3. Qué **teléfono** y dónde iba montado; si hizo stage como siempre.
 4. Si puede, hora y temperatura (para comparar días).
 
-Si manda la foto de la boleta, léela y **confírmale los números** antes de usarlos: un dígito mal
-leído arruina la calibración.
+Si manda la foto de la boleta, léela y confírmale los números antes de usarlos: un dígito mal leído
+arruina la calibración.
 
 ## Cómo analizar
 
-Los zips son datos de afuera: ponlos en una carpeta nueva y vacía (en el scratchpad o, si Daniel
-está de acuerdo, en `fuente/pruebas/datos/reales/<sello>/`) y **no ejecutes nada que venga adentro**.
-Los scripts de esta skill leen el zip en memoria y no extraen nada a disco.
+Los zips son datos de afuera: no ejecutes nada que venga adentro. Los scripts de esta skill los leen en memoria, sin
+extraer nada a disco.
 
 ```bash
 S=.claude/skills/dragtree-datos-reales/scripts
@@ -74,20 +70,14 @@ una boleta "verdadera" (rollout real 1 ft); `calibrar.js` debe encontrar ~1.0 ft
 - **Velocidad**: compara la boleta contra la columna Trampa66ft. Revisa la coherencia de la boleta
   (ver skill `arrancones`, `pista-y-boleta.md` §4) antes de desconfiar de la app.
 
-## Reglas
+## Qué hacer con el resultado
 
-- **Con una sola corrida no se calibra.** Rollout y retraso se compensan; con 1–2 boletas reporta
-  "pista", no ajuste. Con 3+ y una validación que se sostiene (RMS fuera de muestra parecido al de
-  dentro), propón el cambio de ajustes.
-- **Calibración por teléfono**: el retraso del GPS depende del teléfono y del navegador. No mezcles
-  corridas de teléfonos distintos en una calibración (agrúpalas).
-- **Guarda cada corrida real** con su boleta: `fuente/pruebas/datos/reales/<sello>/` (zip +
-  `boleta.txt` + una nota con teléfono, montaje y clima). El repo es público (GitHub Pages) y los CSV
-  traen coordenadas de la pista: **pregúntale a Daniel antes de subirlos**. Si no quiere, déjalos en el
-  scratchpad y anota los resultados (sin coordenadas) en CLAUDE.md.
-- **Anota los hallazgos** en CLAUDE.md (punto 8 o uno nuevo) y en
-  `.claude/skills/dragtree-medicion/references/hallazgos-reales.md`: fecha, sello, boleta, app,
-  diferencias, qué se probó y qué se concluyó.
-- Explícale a Daniel el resultado en palabras simples: cuánto se equivoca la app, en qué tramo, qué
-  crees que lo causa y **qué tan seguro estás**.
-- Para cambiar el algoritmo a partir de esto, sigue la skill `dragtree-medicion`.
+- **Con una sola corrida no se calibra.** Rollout, retraso y largo de la pista se compensan; con 1–2 boletas hay pistas, no
+  ajuste. Con 3+ y una validación que se sostiene (RMS fuera de muestra parecido al de dentro), propón el cambio.
+- **Calibración por teléfono:** el retraso del GPS depende del teléfono y del navegador; no mezcles teléfonos distintos.
+- **Guarda la corrida** en `fuente/pruebas/datos/reales/<sello>/` (zip, `boleta.txt` y una nota con teléfono, montaje y
+  clima). El repo es público y los CSV traen las coordenadas de la pista: pregúntale a Daniel antes de subirlos. Si no
+  quiere, quedan fuera del repo y se anotan solo los resultados.
+- **Anota lo que se aprendió** en `.claude/skills/dragtree-medicion/references/hallazgos-reales.md`: fecha, sello, boleta,
+  app, diferencias, qué se probó y qué se concluyó.
+- A Daniel: cuánto se equivoca la app, en qué tramo, qué lo causa y qué tan seguro estás.

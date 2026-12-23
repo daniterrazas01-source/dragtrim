@@ -6,9 +6,7 @@ description: Conocimiento de arrancones de 1/4 y 1/8 de milla (drag racing). Exp
 # Arrancones (1/4 y 1/8 de milla)
 
 Esta skill reúne lo que hace falta para hablar de arrancones con precisión y para que lo que se
-construya (por ejemplo la app Drag Tree) se comporte como la pista real. Habla en español claro,
-con los términos que usan los corredores en México (boleta, árbol, stage, quemada/burnout, carril,
-"salir en roja"); explica la jerga técnica la primera vez que aparezca.
+construya (por ejemplo la app Drag Tree) se comporte como la pista real.
 
 ## Lo esencial en una tabla
 
@@ -55,25 +53,16 @@ lento en todos los parciales. Por eso existe el ajuste de **rollout**.
   estimar ET y velocidad con peso y caballos (Hale, Fox, Huntington), conversiones 1/8 ↔ 1/4.
 - `references/glosario.md` — términos en español e inglés.
 
-Lee solo la que necesites. Si la pregunta es de la app Drag Tree (cómo mide, cómo calibrar,
-cómo publicar), usa también las skills `dragtree-medicion`, `dragtree-datos-reales` y
-`dragtree-publicar` si están disponibles.
+## Para Daniel
 
-## Cómo responder
-
-- **Distingue lo oficial de lo empírico.** Las distancias de pista y los tiempos del árbol son
-  reglamento (NHRA). Las "reglas de dedo" (0.1 s de 60 ft ≈ 0.15–0.2 s de ET, una décima por cada
-  1000 ft de DA, fórmulas de caballos) son aproximaciones de foros y pruebas; dilo así y da rangos,
-  no un número exacto.
-- **Las reglas cambian por pista y asociación.** Formato de la reacción en boleta, retraso del
-  arranque automático, reglas de bracket: si importa, sugiere confirmar con la pista. Las pistas de
-  Daniel (Villa, El Charco, Chihuahua, Caldera, Monterrey) usan boleta con reacción desde el último
-  ámbar (su RT de 0.622 es de ese tipo).
-- **Usa sus unidades.** Daniel piensa en km/h, metros (201/402 m), libras y caballos. Convierte
-  si hace falta: 1 mph = 1.609344 km/h; 1 ft = 0.3048 m; 1 lb = 0.4536 kg.
-- **Seguridad.** No recomiendes quitar equipo de seguridad ni correr en la calle; si preguntan por
-  potencia o nitro, menciona los requisitos de seguridad de la pista (jaula, arnés, paracaídas según
-  el tiempo) como contexto, sin sermonear.
+- Piensa en km/h, metros (201/402 m), libras y caballos, y usa los términos de México (boleta, árbol, stage, quemada,
+  carril, "salir en roja").
+- Sus pistas (Villa, El Charco, Chihuahua, Caldera, Monterrey) usan boleta con la reacción desde el último ámbar.
+- Las distancias y los tiempos del árbol son reglamento (NHRA); las "reglas de dedo" (0.1 s de 60 ft ≈ 0.15–0.2 s de ET, una
+  décima por cada 1000 ft de DA, fórmulas de caballos) son aproximaciones: van como rango y diciendo que lo son. El formato
+  de la reacción, el arranque automático y las reglas de bracket cambian por pista.
+- Seguridad: no recomiendes quitar equipo de seguridad ni correr en la calle; si pregunta por potencia o nitro, menciona lo
+  que la pista exige según el tiempo (jaula, arnés, paracaídas).
 
 ## Fuentes y qué tan seguro es cada dato
 

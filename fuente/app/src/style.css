@@ -8,7 +8,7 @@
    - :where(:root:not([data-caratula="2026"], [data-caratula="tablero"])) X → regla de la Original que el rediseño quita.
    - Al final, la carátula TABLERO: solo con :where(:root[data-caratula="tablero"]), gana a la 2026 por ir después.
    Al cambiar algo, revísalo en las tres (Ajustes → Apariencia). La parte de la 2026 se armó con
-   fuente/app/tools/fusionar_caratula.py (ver CLAUDE.md, punto 7).
+   fuente/app/tools/fusionar_caratula.py (ver fuente/notas/interfaz.md).
    ====================================================================================================================== */
 :root {
   --asphalt: #24282c;

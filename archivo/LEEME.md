@@ -65,7 +65,8 @@ Diseños e investigaciones guardados para no repetirlos.
 
 | Archivo | Qué es |
 |---|---|
-| `race_1vs1.md` | Diseño de "Race 1 vs 1" (dos teléfonos; la app da la salida a los dos). Sin programar. |
+| `race_1vs1.md` | Diseño de "Race 1 vs 1" (dos teléfonos; la app da la salida a los dos): el estudio de fondo |
+| `race_1vs1_programa.md` | Cómo se programó (en la app desde la 0.7) |
 | `semaforo_real/plan.md` | Especificación de "Medir con el semáforo real" (cámara que lee el árbol) |
 | `semaforo_real/informe_*.md`, `reporte_simulador.md` | Investigación: pista, algoritmo, plataforma (navegador y teléfono), integración, simulador |
 | `semaforo_real/resultados_mc.txt` | Salida aceptada de `semaforo_mc.js rapido` (base para `--base`) |

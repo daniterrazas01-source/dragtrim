@@ -58,7 +58,7 @@ Son promedios; autos con turbo o nitro que entra tarde tienen mejor segunda mita
 
 ## 5. Lo que hace la calculadora Rooster Racing
 
-Está detallado en CLAUDE.md (punto 9). En resumen: whp = hp·0.86·(1 − 0.03·DA/1000) (+ nitro ya en
+Está detallado en `fuente/notas/calculadora.md`. En resumen: whp = hp·0.86·(1 − 0.03·DA/1000) (+ nitro ya en
 la llanta; turbo con la presión de la tabla a la DA), Hale para el 1/4, y los factores de arriba para
 1/8 y 60 ft. `Rooster.hoja()` reproduce el Excel celda por celda (`fuente/pruebas/calc.js`). Cualquier
 cambio de fórmula debe pasar `node calc.js` y Daniel debe confirmarlo.
