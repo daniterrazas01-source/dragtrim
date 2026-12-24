@@ -27,6 +27,7 @@ Tarda unos 8 min (corre varias a la vez), casi el límite de un comando normal: 
 | `rooster.js`, `calculadora.js` | `calc` |
 | `carrera*.js`, `sala.js`, `enlace.js`, `qr.js`, `fuente/sala/` | `carrera`; si tocaste el reloj o la salida, también `python3 fuente/pruebas/sincronia_test.py 3` (señal mala, ~8 min) |
 | `app.js`, `style.css`, `index.template.html` | `ui practica instalar` |
+| `ticket_qr.js`, `leer_qr.js` | `ui` |
 | Solo textos, notas o skills | `rapido` (sin navegador) |
 
 - El grupo `semaforo` (cámara) no se corre mientras esa función esté guardada fuera de la app.
@@ -40,8 +41,8 @@ Tarda unos 8 min (corre varias a la vez), casi el límite de un comando normal: 
 ## Versión
 
 Va en dos lugares, con el mismo número:
-- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.6'`; se ve en Ajustes).
-- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.6'`; `build.py` no arma si no coinciden; nombre de la caché del service worker: si no cambia, el teléfono no
+- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.7'`; se ve en Ajustes).
+- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.7'`; `build.py` no arma si no coinciden; nombre de la caché del service worker: si no cambia, el teléfono no
   se entera de la versión nueva).
 
 ## Publicar (cuando Daniel lo pide)

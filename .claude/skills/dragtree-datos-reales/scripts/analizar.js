@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* analizar.js — Revisa corridas reales exportadas por Drag Tree y las compara con la boleta.
  *
- *   node analizar.js <zip|carpeta>... [--boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14.043@181.71"]
+ *   node analizar.js <zip|carpeta|foto del QR>... [--boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14.043@181.71"]
  *                    [--rollout 0.5] [--lag 0.9] [--cfg '{"peso_residuo":0.3}'] [--variantes] [--json]
  *
  * --boleta     tiempos oficiales (texto o ruta a boleta.txt/.json). Si no se da, usa boleta.txt junto a la corrida.
@@ -17,11 +17,11 @@ const K = require('./comun.js');
 const { isFin, f3, f1, sg, pad } = K;
 
 const a = K.argumentos(process.argv.slice(2));
-if (!a._.length) { console.error('Uso: node analizar.js <zip|carpeta>... [--boleta "..."] [--rollout X] [--lag X] [--variantes] [--json]'); process.exit(1); }
+if (!a._.length) { console.error('Uso: node analizar.js <zip|carpeta|foto del QR>... [--boleta "..."] [--rollout X] [--lag X] [--variantes] [--json]'); process.exit(1); }
 const { C, ruta } = K.cargarCore();
 const extra = a.cfg ? JSON.parse(a.cfg) : {};
 const corridas = K.corridasDe(a._);
-if (!corridas.length) { console.error('No encontré corridas (drag_raw_gps_*.csv) en', a._.join(', ')); process.exit(1); }
+if (!corridas.length) { console.error('No encontré corridas (drag_raw_gps_*.csv o QR completos) en', a._.join(', ')); process.exit(1); }
 const boletaCli = K.parseBoleta(a.boleta);
 if (a.boleta && !boletaCli) { console.error('No entendí la boleta:', a.boleta); process.exit(1); }
 if (boletaCli && corridas.length > 1) console.error('Aviso: --boleta se aplica a TODAS las corridas encontradas.');

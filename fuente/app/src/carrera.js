@@ -802,6 +802,7 @@
       <div class="actions">
         <button class="primary go" id="rcOtra">Otra carrera</button>
         ${run ? '<button class="ghost" id="rcVerMia">Ver los detalles de mi corrida</button>' : ''}
+        ${run ? '<button class="ghost" id="rcPasarQR">Pasar mi corrida a Claude con QR</button>' : ''}
         <button class="ghost" id="rcSalirRes">Salir de la carrera</button>
       </div></div>`);
     const on = (id, fn) => { const b = v.querySelector('#' + id); if (b) b.onclick = fn; };
@@ -809,6 +810,7 @@
     // los detalles se ven con las pestañas de la app: la medición se cierra antes, si no "Armar medición" seguía siendo de la
     // carrera (su distancia, y al terminar le mandaba al rival otro resultado) y Medir se quedaba sin leer el GPS
     on('rcVerMia', () => { if (run) { A().salir(); R.fase = 'detalle'; A().mostrarResultado(run, false); } });
+    on('rcPasarQR', () => A().pasarQR(run));
     on('rcSalirRes', salirDeBoleta);
   }
 

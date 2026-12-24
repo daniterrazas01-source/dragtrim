@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.DragCore;
-  const APP_VERSION = '0.8.6';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
+  const APP_VERSION = '0.8.7';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
   const $ = (s) => document.querySelector(s);
   const isFin = Number.isFinite;
 
@@ -967,6 +967,8 @@
     return true;
   }
 
+  // La corrida en QR para tomarle una foto (ticket_qr.js)
+  const pasarQR = (run) => DragTicket.mostrar(run, `${fechaCorta(run.fecha)}, ${run.ok ? `${fmtT(etPrincipal(run).t)} s` : 'sin resultado'}`);
   function mostrarResultado(run, enSesion) {
     const v = $('#vResultado');
     const cam = htmlCam(run);
@@ -979,6 +981,7 @@
         <div class="actions">
           ${volver}
           ${enSesion ? botonesNueva() : ''}
+          <button class="ghost" id="rQR">Pasar a Claude con QR</button>
           <button class="ghost" id="rExport">Exportar datos crudos</button>
           <button class="ghost" id="rRecalc">Recalcular con mis ajustes actuales</button>
           ${enSesion ? '<button class="ghost" id="rSalir">Volver al inicio</button>' : '<button class="danger" id="rBorrar">Borrar</button>'}
@@ -1005,6 +1008,7 @@
           ${run.demo ? '<span class="stamp">SIMULADA</span>' : ''}
           ${!run.completo ? '<span class="stamp">INCOMPLETA</span>' : ''}
           ${cam.sello}
+          <button class="slip-qr" id="rQR"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM20 14v1M14 20h1"/></svg>Pasar a Claude con QR</button>
         </div>
         ${cam.kpi}
         <div class="kpis">
@@ -1055,6 +1059,7 @@
     on('rVolverCarrera', () => DragCarrera.volver());
     on('rSalir', salirSesion);
     on('rExport', () => exportar(run));
+    on('rQR', () => pasarQR(run));
     on('rRecalc', async () => {
       const b = document.getElementById('rRecalc'); b.disabled = true; b.textContent = 'Recalculando…';
       await recalcular(run);
@@ -1604,7 +1609,7 @@
       c = encima([...rgba(getComputedStyle(raiz).getPropertyValue('--velo-color')).slice(0, 3), velo], (fondoAcostado() && ARRIBA_H[fid]) || ARRIBA[fid]);
     } else c = rgba(getComputedStyle(document.body).backgroundColor).slice(0, 3);
     // lo que tapa la pantalla completa, de abajo hacia arriba
-    for (const el of [document.body.classList.contains('practica') && $('#ptOverlay'), document.body.classList.contains('carrera') && $('#rc'), $('#camApuntar'), $('#carga')])
+    for (const el of [document.body.classList.contains('practica') && $('#ptOverlay'), document.body.classList.contains('carrera') && $('#rc'), $('#tq'), $('#camApuntar'), $('#carga')])
       if (el && !el.hidden) c = encima(rgba(getComputedStyle(el).backgroundColor), c);
     const hex = '#' + c.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
     if (meta.content !== hex) meta.content = hex;
@@ -1862,7 +1867,7 @@
     sensoresActivos: () => sens.activo, activarSensores, pedirPantalla,
     armarCarrera, simularCarrera, salir: salirSesion, fase: () => ses.fase, estadoGps,
     corridaEnPantalla: () => ($('#vResultado').hidden || !ses.ultimoRun ? null : ses.ultimoRun.id),
-    guardar: (run) => DB.put(run), mostrarResultado, pantallaResultado, formatoRT, velU, velConv,
+    guardar: (run) => DB.put(run), mostrarResultado, pantallaResultado, pasarQR, formatoRT, velU, velConv,
   };
   window.__dragtrim = { S, buf, ses, sens, DB, pintarCam };   // para pruebas
 })();

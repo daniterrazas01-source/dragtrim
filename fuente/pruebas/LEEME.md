@@ -13,6 +13,8 @@ node real.js        # condiciones "como en la pista" (velocidad GPS promediada, 
 bash octave/igual.sh  # la app contra drag_procesar.m en Octave (si falta: apt-get update && apt-get install -y --no-install-recommends octave)
 python3 uitest.py demo   # app completa en Chromium headless (corrida simulada, historial, exportar, recalcular)
 python3 uitest.py real   # igual, pero con GPS/acelerómetro falsos a través de las APIs del navegador
+node ticket_qr_test.js   # la corrida en QR: que salga igual a como entró, repartir y juntar, partes que faltan o dañadas
+python3 ticket_qr_test.py   # el QR del ticket de punta a punta: la app → fotos falsas (foto_falsa.py) → leer_qr.js → los mismos tiempos (~80 s)
 python3 pt_test.py       # simulador de semáforo (tiempos, rojas, 1 vs 1)
 python3 pt_tocar_test.py # Práctica con "Tocar": pre-stage, stage, salida (y que el árbol espere al 2.º toque)
 node calc.js             # calculadora: hoja exacta vs LibreOffice (datos/rooster_vectores.json) + app

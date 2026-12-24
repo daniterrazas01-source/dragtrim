@@ -81,6 +81,29 @@ De la revisión del 24 dic (0.8.6); `resistencia_test.py` lo cuida.
 - La app abre con la copia guardada si la red no termina en 2.5 s (sw.js en build.py): con una rayita de señal se quedaba colgada.
   Una página de error del servidor ya no reemplaza esa copia.
 
+## Pasar la corrida con QR
+
+0.8.7, 24 dic. Daniel: "en cada código poner una opción abajo en el mismo ticket… con un QR para escanearlo, que ese lo
+escanees tú", en vez de exportar el zip y batallar para pasarlo; "si no cabe en un solo QR, que la misma aplicación te dé
+varios y yo te paso la foto de la pantalla de mi teléfono… que no pierda detalles de la corrida". Él le toma la foto con su
+tablet y se la manda a Claude; para leerla, skill `dragtree-datos-reales`.
+
+- **"Pasar a Claude con QR"** (`#rQR`, `.slip-qr`) al pie del ticket; en una corrida sin resultado, entre los botones; en la
+  boleta de Race 1 vs 1, `#rcPasarQR`. Abre `#tq` (`ticket_qr.js`, `DragTicket`): hoja blanca siempre, en las tres carátulas y
+  de noche, porque es para una cámara.
+- **Qué lleva:** GPS y acelerómetro crudos, los ajustes con que se midió, los tiempos que dio la app, modelo del teléfono, y si
+  hay, la reacción de la cámara, la boleta oficial apuntada y lo de Race 1 vs 1. **No lleva el giroscopio** ni los datos de la
+  cámara (el cálculo de la corrida no los usa): esos, en el zip.
+- **Tamaño:** de 78 KB del zip a 3.7–4.9 KB. Recalculada desde el QR da los mismos tiempos (±0.001 s). El iPhone da el
+  acelerómetro con más decimales y se redondea a 0.05 m/s².
+- **Cuántos QR:** `elegir()` busca el acomodo con los cuadritos más grandes; lo normal son 2 en una pantalla. Con menos de
+  1.6 px por cuadrito las fotos ya no se leen, y entonces reparte en varias pantallas ("Siguiente"): pasa en teléfonos muy
+  chicos o con GPS de 10 Hz.
+- El texto y los botones de arriba se ponen **antes** de medir el espacio: al revés, el segundo QR se salía de la pantalla.
+- Cambiar cualquier cuenta de `ticket_qr.js` (predicción, redondeos, orden) exige subir `FORMATO`, y que el lector siga
+  sabiendo leer el anterior: puede haber teléfonos con la versión vieja.
+- Probado solo con fotos simuladas (`foto_falsa.py`). Falta la primera foto real.
+
 ## Atajos de Medir
 
 **Atajos de Medir** (0.6.8, 30 oct, Daniel: "que los botones sean más chicos… para que se vea más el fondo", luego

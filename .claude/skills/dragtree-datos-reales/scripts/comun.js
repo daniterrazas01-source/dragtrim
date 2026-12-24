@@ -1,6 +1,7 @@
 /* comun.js — Piezas compartidas para analizar corridas reales de Drag Tree.
  *
- * Lee los zips que exporta la app (o carpetas con los CSV ya extraídos), sin escribir nada a disco,
+ * Lee los zips que exporta la app (o carpetas con los CSV ya extraídos) y las fotos a la pantalla de QR (leer_qr.js), sin
+ * escribir nada a disco,
  * carga dragcore.js del repo y compara los tiempos con los de la boleta oficial.
  * Sin dependencias: solo Node.
  */
@@ -107,10 +108,10 @@ function leerDragpack(txt) {
   try { return JSON.parse(Buffer.from(m[1].replace(/\s/g, ''), 'base64').toString('utf8')); } catch (e) { return null; }
 }
 
-/** Agrupa los archivos por sello (AAAAMMDD_HHMMSS) y arma cada corrida. */
+/** Agrupa los archivos por sello (AAAAMMDD_HHMMSS) y arma cada corrida. Las fotos solo se leen si se nombran una por una. */
 function corridasDe(rutas) {
-  const archivos = [];
-  for (const r of rutas) recolectar(r, 0, archivos);
+  const archivos = [], esFoto = (r) => /\.(jpe?g|png|webp|bmp)$/i.test(r), fotos = rutas.filter(esFoto);
+  for (const r of rutas) if (!esFoto(r)) recolectar(r, 0, archivos);
   const por = new Map(), boletas = [];
   const de = (sello, carpeta) => {
     if (!por.has(sello)) por.set(sello, { sello, carpeta });
@@ -133,6 +134,11 @@ function corridasDe(rutas) {
       // boleta.txt / boleta.json junto a la corrida (si la carpeta tiene una sola corrida)
       boletas.push({ carpeta: f.carpeta, texto: txt() });
     }
+  }
+  if (fotos.length) {
+    const q = require('./leer_qr.js').deFotos(fotos);
+    for (const a of q.avisos) console.error('Aviso: ' + a);
+    for (const c of q.corridas) if (!por.has(c.sello)) por.set(c.sello, c);   // si también vino el zip, gana el zip
   }
   const lista = [...por.values()].filter((c) => c.gps).sort((a, b) => a.sello.localeCompare(b.sello));
   for (const b of boletas) {
@@ -203,6 +209,7 @@ function cfgDe(corrida, extra) {
   if (isFin(m.distancia_final)) cfg.distancia_final = m.distancia_final;
   cfg.t_inicio_busqueda = isFin(m.t_inicio_busqueda) ? m.t_inicio_busqueda : -Infinity;
   if (isFin(m.rollout_ft)) cfg.rollout_ft = m.rollout_ft;
+  if (m.usar_acc === false) cfg.usar_acc = false;      // solo lo trae el QR
   return Object.assign(cfg, extra || {});
 }
 

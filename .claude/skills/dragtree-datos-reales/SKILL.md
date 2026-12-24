@@ -1,6 +1,6 @@
 ---
 name: dragtree-datos-reales
-description: Analiza corridas reales de Drag Tree (zips exportados con drag_raw_gps/acc/meta y DRAGPACK) contra la boleta oficial de la pista y calibra rollout y retraso del GPS con varias corridas. Úsala cuando Daniel mande un zip o una carpeta de corridas, una foto o los números de su boleta (60 ft, 201 m, 402 m, velocidad, reacción), pregunte por qué la app dio distinto que la pista, o cuando haya que validar un cambio del algoritmo con datos de verdad.
+description: Analiza corridas reales de Drag Tree (la foto de la pantalla con QR del ticket, o zips exportados con drag_raw_gps/acc/meta y DRAGPACK) contra la boleta oficial de la pista y calibra rollout y retraso del GPS con varias corridas. Úsala cuando Daniel mande una foto con los QR de su ticket, un zip o una carpeta de corridas, una foto o los números de su boleta (60 ft, 201 m, 402 m, velocidad, reacción), pregunte por qué la app dio distinto que la pista, o cuando haya que validar un cambio del algoritmo con datos de verdad.
 ---
 
 # Corridas reales contra la boleta
@@ -13,7 +13,8 @@ fusión se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","
 
 ## Qué pedirle a Daniel (si falta)
 
-1. El **zip** que exporta la app de cada corrida (Historial → la corrida → Exportar). No hace falta
+1. La **foto de los QR** de cada corrida: Historial → la corrida → "Pasar a Claude con QR", al pie del ticket (desde la
+   0.8.7). O el **zip** (Historial → la corrida → Exportar); solo el zip trae el giroscopio y los datos de la cámara. No hace falta
    descomprimirlo; si manda varios juntos en otro zip, también sirve.
 2. La **boleta** de esa corrida: foto o los números (reacción, 60 ft, 330 ft si viene, 201 m con
    velocidad, 1000 ft si viene, 402 m con velocidad) y si la velocidad viene en km/h o mph.
@@ -22,6 +23,24 @@ fusión se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","
 
 Si manda la foto de la boleta, léela y confírmale los números antes de usarlos: un dígito mal leído
 arruina la calibración.
+
+## Si manda la foto de los QR
+
+`analizar.js` y `calibrar.js` la aceptan igual que un zip. No intentes leer los QR a simple vista: son miles de cuadritos.
+
+```bash
+S=.claude/skills/dragtree-datos-reales/scripts
+node $S/leer_qr.js foto.jpg                       # qué corrida es y si está completa
+node $S/leer_qr.js foto.jpg --guardar carpeta/    # deja los CSV como los del zip
+node $S/analizar.js foto.jpg --boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14.043@181.71"
+```
+
+- Hace falta Python con Pillow para abrir la foto (en la laptop de Daniel lo encuentra solo; si no, variable `PYTHON`).
+- Varias fotos de la misma corrida se pasan juntas, en cualquier orden: junta los QR que haya leído en cada una.
+- Si dice "no se leyó el QR 2 de 3", pídele otra foto donde salga ese. Lo que más ayuda: que los QR llenen la foto, sin
+  reflejo de lámpara encima, y mandarla como archivo o sin recortar.
+- La suma de verificación asegura que lo leído es lo que tenía el teléfono: si la corrida sale completa, no hay dígitos mal
+  leídos. "Este dragcore da distinto que la app" significa otra cosa (abajo).
 
 ## Cómo analizar
 

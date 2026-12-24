@@ -457,6 +457,16 @@
   </div>
 </div>
 
+<!-- ============ LA CORRIDA EN QR (ticket_qr.js): hoja blanca para tomarle una foto ============ -->
+<div class="tq" id="tq" hidden role="dialog" aria-modal="true" aria-labelledby="tqTitulo">
+  <div class="tq-top">
+    <p><b id="tqTitulo"></b><span id="tqAyuda" aria-live="polite"></span></p>
+    <button id="tqOtra" hidden></button>
+    <button id="tqCerrar">Cerrar</button>
+  </div>
+  <div class="tq-codigos" id="tqCodigos"></div>
+</div>
+
 <!-- ============ RACE 1 VS 1 (0.7, carrera.js): inicio, emparejar con QR, sala, árbol ============ -->
 <div class="rc" id="rc" hidden role="dialog" aria-labelledby="rcTitulo">
   <div class="rc-top">
@@ -689,6 +699,9 @@
 </script>
 <script>
 /*QR*/
+</script>
+<script>
+/*TICKETQR*/
 </script>
 <script>
 /*ENLACE*/

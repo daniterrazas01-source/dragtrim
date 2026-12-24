@@ -45,8 +45,9 @@
   const versionDe = (n) => (n - 17) / 4;
 
   // Matriz del QR: n módulos por lado (sin margen); oscuro(fila, col) fuera de la matriz es false (blanco).
+  // texto: una cadena, o un Uint8Array para guardar esos bytes tal cual (ticket_qr.js).
   function matriz(texto, ecc) {
-    const datos = bytesUtf8(String(texto == null ? '' : texto));
+    const datos = texto instanceof Uint8Array ? String.fromCharCode.apply(null, texto) : bytesUtf8(String(texto == null ? '' : texto));
     let nivel = ecc ? String(ecc).toUpperCase() : null, qr = null;
     if (nivel && 'LMQH'.indexOf(nivel) < 0) throw new Error('Nivel de corrección inválido: ' + ecc);
     try {

@@ -6,7 +6,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, DIST = ROOT / 'src', ROOT / 'dist'
 DIST.mkdir(exist_ok=True)
-VERSION = 'v-0.8.6'
+VERSION = 'v-0.8.7'
 _app = (SRC / 'app.js').read_text(encoding='utf-8')
 assert f"APP_VERSION = '{VERSION[2:]}'" in _app, f'la versión de app.js y la de aquí ({VERSION}) no son la misma: el teléfono no se enteraría de la nueva'
 
@@ -43,6 +43,7 @@ html = html.replace('/*CALC*/', (SRC / 'calculadora.js').read_text(encoding='utf
 # relojes, lógica de la carrera y sus pantallas. Todo adentro para que empareje y corra sin internet.
 _qrlib = '\n'.join((SRC / 'vendor' / f).read_text(encoding='utf-8') for f in ('qrcode.js', 'jsQR.js'))
 for marca, texto in (('/*QRLIB*/', _qrlib), ('/*QR*/', (SRC / 'qr.js').read_text(encoding='utf-8')),
+                     ('/*TICKETQR*/', (SRC / 'ticket_qr.js').read_text(encoding='utf-8')),
                      ('/*ENLACE*/', (SRC / 'enlace.js').read_text(encoding='utf-8')),
                      ('/*SALA*/', (SRC / 'sala.js').read_text(encoding='utf-8')),
                      ('/*CARRERA_NUCLEO*/', (SRC / 'carrera_nucleo.js').read_text(encoding='utf-8')),

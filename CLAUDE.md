@@ -37,7 +37,7 @@ versión está en `APP_VERSION` (`fuente/app/src/app.js`); qué trajo cada una, 
 | Para… | Está en |
 |---|---|
 | Cambiar cómo mide, o explicar su precisión | skill `dragtree-medicion` |
-| Analizar un zip o una boleta de la pista | skill `dragtree-datos-reales` |
+| Analizar la foto de los QR de un ticket, un zip o una boleta de la pista | skill `dragtree-datos-reales` |
 | Probar, versionar y publicar | skill `dragtree-publicar`; qué hace cada prueba: `fuente/pruebas/LEEME.md` |
 | Saber de arrancones (pista, árbol, boleta, física, clima) | skill `arrancones` |
 | Pantallas, carátulas, logo, letra, teléfono acostado, deslizar, instalar | `fuente/notas/interfaz.md` |
@@ -54,7 +54,8 @@ nombra; para un cambio chico bastan las notas. Graphify, solo si la pide.
 ```
 index.html, sw.js, manifest.webmanifest, icon-*.png, fondos/   lo publicado: lo genera fuente/publicar.sh, no se edita a mano
 fuente/app/src/            código de la app: app.js (interfaz, sensores, historial), dragcore.js (algoritmo), practica.js,
-                           calculadora.js + rooster.js, carrera*.js + sala.js + enlace.js + qr.js (Race 1 vs 1),
+                           ticket_qr.js (la corrida en QR), calculadora.js + rooster.js, carrera*.js + sala.js +
+                           enlace.js + qr.js (Race 1 vs 1),
                            semaforo*.js + camara.* (cámara), index.template.html, style.css
 fuente/app/tools/build.py  junta todo en un index.html autocontenido
 fuente/matlab/             el mismo algoritmo para MATLAB Mobile; Drag_tree_v2_unico.m se genera

@@ -345,6 +345,13 @@ p { margin: 0 0 12px; }
 .slip tr.na td { color: #a6a9ab; }
 .slip tr.hd td { font-size: 12px; color: var(--ink-dim); padding-bottom: 2px; }
 .slip footer { margin-top: 10px; border-top: 1px dashed var(--ink-dim); padding-top: 8px; font-size: 13px; color: var(--ink-dim); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+/* al pie del ticket: la corrida en QR (ticket_qr.js) */
+.slip-qr {
+  display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 48px; margin-top: 10px; padding: 8px;
+  background: none; border: 1.5px solid var(--ink); border-radius: 6px; color: var(--ink); font: 700 14px/1.2 var(--mono); cursor: pointer;
+}
+.slip-qr svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; }
+.slip-qr:active { background: var(--ink); color: var(--paper); }
 .stamp { display: inline-block; border: 2px solid var(--red); color: var(--red); font: 700 12px/1 var(--body); padding: 3px 6px; border-radius: 4px; transform: rotate(-4deg); margin-top: 6px; }
 
 :where(:root:not([data-caratula="2026"], [data-caratula="tablero"])) .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-radius: 14px; overflow: hidden; margin-top: 18px; }
@@ -936,6 +943,23 @@ body.practica .tabs, body.practica .top, body.practica main { display: none; }
   * , *::before, *::after { transition: none !important; animation: none !important; }
 }
 :root[data-sin-anim] *, :root[data-sin-anim] *::before, :root[data-sin-anim] *::after { transition: none !important; animation: none !important; }
+
+/* ============================================================ La corrida en QR (ticket_qr.js)
+   Siempre blanca, en las tres carátulas y de noche: es para que la lea una cámara. Los QR llenan la pantalla. */
+body.ticketqr { overflow: hidden; }
+.tq {
+  position: fixed; inset: 0; z-index: 30; background: #fff; color: #000; color-scheme: light; display: flex; flex-direction: column; gap: 10px;
+  padding: calc(8px + var(--sa-t)) calc(14px + var(--sa-r)) calc(6px + var(--sa-b)) calc(14px + var(--sa-l));
+}
+.tq[hidden] { display: none; }
+.tq-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tq-top p { flex: 1; margin: 0; min-width: 0; font: 13px/1.3 var(--body); color: #3c4043; }
+.tq-top b { display: block; font: 700 14px/1.3 var(--body); color: #000; }
+.tq-top button { flex: none; min-height: 44px; padding: 0 16px; border: 1.5px solid #000; border-radius: 10px; background: #fff; color: #000; font: 600 15px/1 var(--body); cursor: pointer; }
+.tq-codigos { flex: 1; min-height: 0; display: grid; gap: 16px; justify-content: space-evenly; align-content: space-evenly; font: 15px/1.4 var(--body); }
+.tq-codigos figure { margin: 0; }
+.tq-codigos canvas { display: block; image-rendering: pixelated; }
+.tq-codigos figcaption { height: 18px; font: 600 12px/18px var(--body); text-align: center; }
 
 /* ============================================================ Race 1 vs 1 (0.7, carrera.js)
    Pantalla completa oscura como Práctica (con fondo se ve detrás, con velo); los paneles, selectores y botones de la app

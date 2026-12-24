@@ -80,6 +80,7 @@ if quiere ui;        then correr e "caratulas_test.py" 'FALLAS: 0'          pyth
 if quiere ui;        then correr a "horizontal_test.py" 'FALLAS: 0'         python3 horizontal_test.py; fi
 if quiere ui;        then correr f "acostado_test.py" 'TODO BIEN'           python3 acostado_test.py; fi
 if quiere ui || quiere practica || quiere instalar; then correr f "resistencia_test.py" 'FALLAS: 0' python3 resistencia_test.py; fi
+if quiere ui || quiere carrera || quiere carrera_node; then correr nodo "ticket_qr_test.js" 'FALLAS: 0' node ticket_qr_test.js; fi
 # Race 1 vs 1: reglas, QR, enlace WebRTC, sala por internet (con la sala de pruebas sala_local.mjs) y la carrera en la app
 if quiere carrera || quiere carrera_node; then
   correr nodo "carrera_nucleo_test.js" 'FALLAS: 0' node carrera_nucleo_test.js
@@ -113,6 +114,8 @@ fi
 lanzar
 # al final, solas: esta abre 8 navegadores a la vez
 if quiere carrera; then correr dos "dos_telefonos_test.py" 'FALLAS: 0' python3 dos_telefonos_test.py; lanzar; fi
+# y esta arma muchas fotos falsas de 9 megapíxeles: junto a las otras, les descompone los tiempos
+if quiere ui; then correr tres "ticket_qr_test.py" 'FALLAS: 0' python3 ticket_qr_test.py; lanzar; fi
 
 echo
 cat "$TMP"/res_*
