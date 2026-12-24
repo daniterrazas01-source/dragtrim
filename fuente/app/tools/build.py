@@ -6,7 +6,9 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, DIST = ROOT / 'src', ROOT / 'dist'
 DIST.mkdir(exist_ok=True)
-VERSION = 'v-0.8.5'
+VERSION = 'v-0.8.6'
+_app = (SRC / 'app.js').read_text(encoding='utf-8')
+assert f"APP_VERSION = '{VERSION[2:]}'" in _app, f'la versión de app.js y la de aquí ({VERSION}) no son la misma: el teléfono no se enteraría de la nueva'
 
 html = (SRC / 'index.template.html').read_text(encoding='utf-8')
 assert html.count('<!--LOGO-->') == 2
@@ -66,18 +68,32 @@ sw = f"""// Service worker: guarda la app para que abra sin internet en la pista
 const CACHE = 'dragtrim-{VERSION}';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 self.addEventListener('install', (e) => {{
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, {{ cache: 'reload' }})))).then(() => self.skipWaiting()));
 }});
 self.addEventListener('activate', (e) => {{
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 }});
-// Red primero (para recibir actualizaciones); sin conexión, la copia guardada.
+// Red primero (para recibir actualizaciones). Sin conexión, la copia guardada; y también si la red no termina en ESPERA_MS
+// (una rayita de señal en la pista: la petición no falla, se queda colgada y la app no abría) o contesta con un error. Lo que
+// llegue tarde se guarda para la próxima vez.
+const ESPERA_MS = 2500;
+async function deRed(req) {{
+  const r = await fetch(req);
+  if (r.ok) {{ try {{ await (await caches.open(CACHE)).put(req, r.clone()); }} catch (x) {{ /* sin espacio: se usa igual */ }} }}
+  return r;
+}}
+async function servir(red, req) {{
+  const copia = await caches.match(req);
+  if (!copia) return red.catch(async (x) => {{ const i = await caches.match('./index.html'); if (i) return i; throw x; }});
+  const tarde = new Promise((ok) => setTimeout(() => ok(copia), ESPERA_MS));
+  return Promise.race([red.then((r) => (r.ok ? r : copia), () => copia), tarde]);
+}}
 self.addEventListener('fetch', (e) => {{
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => {{
-    const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r;
-  }}).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html'))));
+  const red = deRed(e.request);
+  e.waitUntil(red.catch(() => {{}}));   // que termine de guardarse aunque ya se haya abierto con la copia
+  e.respondWith(servir(red, e.request));
 }});
 """
 (DIST / 'sw.js').write_text(sw, encoding='utf-8')

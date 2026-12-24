@@ -36,7 +36,7 @@
     const Est = root.DragEnlace && root.DragEnlace.EstimadorReloj;
     const est = Est ? new Est() : null;
     let ws = null, cerrado = false, entro = false, intento = 0, tReconectar = 0, tPing = 0, tAbierto = 0, tUltimo = 0, tEntrada = 0;
-    let avisado = null;
+    let avisado = null, dwAntes = NaN, tReloj = 0;
 
     const S = {
       tipo: 'sala', rol: o.rol, codigo: o.codigo, estado: 'nuevo', motivo: '',
@@ -48,6 +48,8 @@
       },
       aLocal: (tSala) => (est ? est.aLocal(tSala) : NaN),
       aOtro: (tLocal) => (est ? est.aOtro(tLocal) : NaN),
+      // carrera.js lo pide justo antes de usar la hora (al tocar Listo y en la salida), sin esperar al siguiente ping
+      revisarReloj() { if (revisarReloj()) pingRapido(); },
       iniciar, cerrar,
     };
     const emitir = (ev, ...a) => { for (const f of oy[ev].slice()) { try { f(...a); } catch (e) { setTimeout(() => { throw e; }, 0); } } };
@@ -119,8 +121,18 @@
     }
     // ---- reloj contra la sala: pings (10/s los primeros 2 s de cada conexión, luego 1/s; también vigilan la conexión)
     function pingRapido() { clearTimeout(tPing); ping(); }
+    // ¿Se detuvo el reloj de la app? (el teléfono se durmió: Date.now() siguió y performance.now() no). La hora de la sala que se
+    // tenía ya no vale: se mide otra vez y mientras no hay salida. Sin esto, un teléfono recién despierto programaba el árbol
+    // con el atraso de todo lo que durmió y bajaba en uno solo. (enlace.js hace lo mismo.)
+    function revisarReloj() {
+      const t = performance.now(), dw = Date.now() - t, salto = !!est && isFin(dwAntes) && Math.abs(dw - dwAntes) > 100;
+      dwAntes = dw;
+      if (salto) { est.reiniciar(); tReloj = tAbierto = t; S.reloj = avisado = est.estimar(t); emitir('reloj', S.reloj); }
+      return salto;
+    }
     function ping() {
       if (cerrado || !ws || ws.readyState !== 1) return;
+      revisarReloj();
       const t1 = performance.now();
       if (t1 - tUltimo > SIN_RESPUESTA_MS) { soltar(); return; }
       S.enviar({ tipo: 'ping', t1 });
@@ -128,7 +140,7 @@
     }
     function alPong(m) {
       const t4 = performance.now();
-      if (!est || !isFin(m.t1) || !isFin(m.ts) || t4 - m.t1 > 5000) return;
+      if (!est || !isFin(m.t1) || !isFin(m.ts) || t4 - m.t1 > 5000 || m.t1 < tReloj) return;   // de antes de dormirse: no sirve
       if (!est.agregar(m.t1, m.ts, t4)) return;
       const r = est.estimar(t4);
       S.reloj = r;

@@ -244,16 +244,32 @@
     if (st.fase === 'idle') { c.staged = false; c.preStage = false; pintar(performance.now()); return; }   // el otro carril aún no hacía stage
     if (st.fase === 'espera' || st.fase === 'arbol') salida(k, e.timeStamp || performance.now());
   }
+  // El teléfono quitó el toque (notificación, llamada, gesto del sistema): nadie soltó, así que no es salida ni luz roja
+  function interrumpido(k, e) {
+    const c = st.c[k];
+    if (P.salida !== 'soltar' || !c.abajo || c.pid !== e.pointerId) return;
+    if (!c.staged || c.salio || (st.fase !== 'espera' && st.fase !== 'arbol')) { arriba(k, e); return; }
+    reiniciar();
+    $('#ptMsg').textContent = 'El teléfono interrumpió el toque: esa salida no cuenta. Vuelve a presionar.';
+  }
   for (const k of ['l', 'r']) {
     const z = document.getElementById(`ptZona_${k}`);
     z.addEventListener('pointerdown', (e) => abajo(k, e));
     z.addEventListener('pointerup', (e) => arriba(k, e));
-    z.addEventListener('pointercancel', (e) => arriba(k, e));
+    z.addEventListener('pointercancel', (e) => interrumpido(k, e));
     z.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
   // ---------------------------------------------------------------- abrir / cerrar
   let wake = null;
+  async function pedirPantalla() {
+    try {
+      const w = 'wakeLock' in navigator ? await navigator.wakeLock.request('screen') : null;
+      if ($('#ptOverlay').hidden) { if (w) w.release(); } else wake = w;   // se cerró mientras se pedía
+    } catch (e) { wake = null; }
+  }
+  // al salir de la app el teléfono suelta la pantalla encendida: al volver se pide otra vez
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#ptOverlay').hidden) pedirPantalla(); });
   async function abrir() {
     const ov = $('#ptOverlay');
     ov.hidden = false; ov.classList.toggle('solo', P.modo === 'solo');
@@ -262,7 +278,7 @@
     $('#ptScore').hidden = P.modo === 'solo';
     $('#ptScore').textContent = `${marcador.l} – ${marcador.r}`;
     reiniciar();
-    try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; }
+    pedirPantalla();
   }
   function cerrar() {
     st.fase = 'cerrado'; limpiarTimers();

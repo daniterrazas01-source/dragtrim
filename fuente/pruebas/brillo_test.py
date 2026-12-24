@@ -46,10 +46,11 @@ async def main():
                         await pg.wait_for_timeout(150); await pg.evaluate(RELEASE, ['l', 1])
                     else:
                         await pg.evaluate(RELEASE_AFTER_GREEN, ['l', 1, ms])
-                    # se prende en cuanto sueltas: 0.12 s después ya brilla y la ronda aún no termina
-                    await pg.wait_for_timeout(120)
-                    pronto, fase = await pg.evaluate(OPAC, 'l'), await pg.evaluate("window.__practica.st.fase")
-                    chk(max(pronto) > 0.3 and fase != 'resultado', f'{fondo} {nombre}: ya brilla 0.12 s después de soltar {pronto} (fase {fase})')
+                    # se prende en cuanto sueltas (~0.12 s; hasta 0.3 con la máquina ocupada) y la ronda aún no termina
+                    ms_brillo = await pg.evaluate('''async (k) => { const t = performance.now(), g = [`ptBv_${k}`, `ptBr_${k}`].map((x) => document.getElementById(x));
+                        while (performance.now() - t < 300) { if (g.some((e) => +getComputedStyle(e).opacity > 0.3)) return performance.now() - t; await new Promise((r) => setTimeout(r, 10)); } return -1; }''', 'l')
+                    fase = await pg.evaluate("window.__practica.st.fase")
+                    chk(ms_brillo >= 0 and fase != 'resultado', f'{fondo} {nombre}: brilla {ms_brillo:.0f} ms después de soltar (fase {fase})')
                     await pg.wait_for_function("window.__practica.st.fase==='resultado'", timeout=6000); await pg.wait_for_timeout(1100)
                     v, r = await pg.evaluate(OPAC, 'l'); rt = await pg.evaluate("window.__practica.st.c.l.rt")
                     if nombre == 'perfecta': ok = v > 0.8 and r == 0

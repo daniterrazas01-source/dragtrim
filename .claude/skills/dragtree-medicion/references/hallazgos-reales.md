@@ -87,6 +87,17 @@ fuente/pruebas/datos/reales/dragtrim_20261115_154941/` (con `--cfg '{"fusion":"m
 sale lo de la 0.8.3) y `--cfg '{"rollout_ft":0.8}'` etc. Para probar otra escala de pista, cambiar
 `hitos` y `distancia_final` en `--cfg`.
 
+## La hora de cada lectura del GPS (24 dic 2026, 0.8.6)
+
+La app pasa la hora de cada lectura (reloj del teléfono) a su propio reloj, y ese se detiene cuando el teléfono se duerme. Hasta la
+0.8.5, después de bloquearlo cada lectura quedaba con la hora en que llegaba. En simulación (150 corridas, GPS a 1 Hz, error
+típico): con su hora, 60 ft 15 ms y 1/4 28 ms; con la de llegada variando 0–250 ms, 44 y 102 ms. `origen()` en app.js lo corrige.
+Cómo saber si una corrida vieja lo trae: en `drag_raw_gps` las lecturas deben ir separadas 1.000 s (±0.002); la del 15 nov está
+bien. Si varían 0.05 s o más, esa corrida sirve menos para calibrar.
+
+Sin acelerómetro ("Solo GPS") el retraso del GPS no se puede medir: el cruce del rollout sale ~0.3 s tarde (la reacción en Race
+1 vs 1), aunque el 1/4 falla poco (22–41 ms típico).
+
 ## Qué falta
 
 - Confirmar el largo de la pista (del haz de stage a la meta) y juntar más boletas; si mide 396 m, un ajuste de "pista" en

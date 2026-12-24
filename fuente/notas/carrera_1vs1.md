@@ -44,9 +44,9 @@ donde la app da la salida; al medir normal nunca lo hace.
   "Cancelar" antes de la verde cancela la salida de los dos; ya corriendo, solo ese carril queda sin terminar.
 - Boleta de los dos carriles (`htmlBoleta`): R/T, 60', 330', 1/8, 1000', 1/4 y velocidades, WIN, texto del ganador con
   las reglas de Práctica (roja pierde; dos rojas pierde quien salió primero; si no, menor RT + ET) y "muy cerrada" si la
-  diferencia es menor a 0.10 s. Se guarda en `run.race` (programa, verde, sincronía, los dos resultados); el Historial
+  diferencia es menor a 0.10 s; una roja por menos de 0.03 s también se avisa (0.8.6), sin cambiar quién gana. Se guarda en `run.race` (programa, verde, sincronía, los dos resultados); el Historial
   dice "Race 1 vs 1, ganaste/perdiste"; el zip trae `drag_race_meta_*.json`. "Otra carrera" vuelve a la sala con
-  marcador; si se perdió la conexión, "Volver a emparejar" (por QR) o se reconecta sola (por la sala) y los resultados
+  marcador (por persona, "tú 2 – 1 rival": entre carreras se puede cambiar de carril); si se perdió la conexión, "Volver a emparejar" (por QR) o se reconecta sola (por la sala) y los resultados
   se reenvían solos.
 - Rival simulado: otro teléfono de mentira que contesta como el real (su resultado sale de una sesión simulada); si no
   hay sensores, el auto propio también es simulado. Pruebas: `?simsens` hace simulado el auto propio con rival real.
@@ -55,6 +55,32 @@ donde la app da la salida; al medir normal nunca lo hace.
 - Falta: probarlo con dos teléfonos reales (por la sala con datos, y
   por QR con hotspot de iPhone o Android, iPhone con Android); calibrar el retraso de pantalla de cada modelo (hoy 0 ms,
   `ajusteMs`).
+- **Prueba dura con dos teléfonos (24 dic, 0.8.6; Daniel: "el uno contra uno no lo he probado… a ver qué le puedes sacar de
+  defectos").** `dos_telefonos_test.py`: 19 escenarios (A–T) de punta a punta, con GPS y acelerómetro falsos entrando por
+  donde entran los de verdad. Con la 0.8.5 fallaban 29 comprobaciones; con la 0.8.6, ninguna. Lo que se corrigió, y las
+  reglas que quedan:
+  - **Sin GPS no hay "Listo".** La sala decía "Sensores listos" con el permiso negado o sin señal, y la carrera se perdía con
+    un "No salió". Ahora cada carril dice cómo está (`estadoGps` en app.js) y se revisa cada segundo.
+  - **Sin acelerómetro se avisa** en los dos teléfonos y en la boleta ("Con reserva"): Chrome ya pregunta por el movimiento,
+    como iPhone; si se cierra la pregunta se mide "Solo GPS" y la reacción sale ~0.3 s mal (con acelerómetro, < 0.02).
+  - **"Listo" vale para lo que se veía.** Si la carrera cambia, si se sale de la app o si arranca antes de la salida, se quita
+    solo y se dice por qué. El árbol, la distancia y los carriles no se cambian con alguien ya listo (antes uno medía 1/4 y el
+    otro 1/8).
+  - **El motivo de una cancelación se queda** en la sala hasta volver a tocar Listo (`R.motivo`); antes se borraba al segundo.
+  - **Nadie corre solo, también si la app se tapa** durante la cuenta (se cancela en los dos) o si el teléfono se durmió en la
+    sala: su reloj interno se detiene y la hora de la sala quedaba atrasada lo que durmió; `revisarReloj` (sala.js y
+    enlace.js) lo nota al tocar Listo y al recibir la salida, y vuelve a sincronizar.
+  - **La carrera se guarda como se corrió** (`R.salida`: carril, árbol, distancia, sincronía), aunque el resultado del otro
+    llegue cuando en la sala ya se cambió la siguiente.
+  - **"Ver los detalles de mi corrida" cierra la medición de la carrera.** Antes la siguiente corrida normal seguía siendo de
+    la carrera: usaba su distancia y le mandaba al rival otro resultado, que volteaba al ganador.
+  - **El resultado llega aunque los dos hayan perdido la señal** y uno ya se haya salido (`presentarse` también con la sala
+    vacía). La boleta que espera dice de quién es la falta de señal.
+  - **La boleta aguanta una reacción vacía** (pantalla congelada en la verde): cuenta la hora programada. Antes al rival le
+    salía la boleta sin ninguna fila.
+  - "Cancelar" con la verde ya encendida cuenta como corrida no terminada (antes anulaba la carrera).
+  - **"Volver a la sala XXXXX"** en el inicio: si el teléfono cierra la app, regresa con su lugar (también quien la creó), ronda
+    y marcador (`dragtrim.carrera.sala`, 12 h). Si fue a media corrida, el rival recibe "Se cerró la app".
 - **¿Las dos verdes salen juntas con señal mala?** (31 oct, Daniel: "que aunque esté baja la señal, ambos celulares suelten
   el semáforo al mismo tiempo… que algún celular salga antes"). `sincronia_test.py` (dos teléfonos por la sala local, cada
   uno detrás de `red_mala.mjs`: retraso, variación, picos y cortes por dirección, como red celular; mide con el reloj de la

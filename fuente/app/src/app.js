@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.DragCore;
-  const APP_VERSION = '0.8.5';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
+  const APP_VERSION = '0.8.6';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
   const $ = (s) => document.querySelector(s);
   const isFin = Number.isFinite;
 
@@ -123,7 +123,15 @@
   }
 
   // ------------------------------------------------------------ tiempo
-  const T_ORIGIN = performance.timeOrigin || (Date.now() - performance.now());
+  // Para pasar la hora de cada lectura del GPS (reloj del teléfono) al reloj de la app. Al dormirse el teléfono, el de la app
+  // (performance.now) se detiene: si la diferencia cambió se toma la nueva. Con la de arranque, después de bloquear el teléfono
+  // cada lectura quedaba con la hora en que llegaba (varía 0.1–0.4 s) y el 1/4 fallaba ~0.1 s en vez de ~0.03.
+  let T_ORIGIN = performance.timeOrigin || (Date.now() - performance.now());
+  function origen() {
+    const dw = Date.now() - performance.now();
+    if (Math.abs(dw - T_ORIGIN) > 100) T_ORIGIN = dw;
+    return T_ORIGIN;
+  }
   const nowS = () => performance.now() / 1000;
 
   // ------------------------------------------------------------ buffers de sensores
@@ -143,7 +151,7 @@
   const sens = {
     activo: false, fuente: 'real', watch: null, motion: false, wake: null,
     ultGps: null, gpsDts: [], ultGpsRec: 0, accN: 0, accT0: NaN, accHz: NaN, ultAccRec: 0,
-    velDePos: false,
+    velDePos: false, sinPermiso: false, sinMov: false,
   };
 
   function pushGps(s) {
@@ -179,7 +187,7 @@
   function onPosition(pos) {
     if (sens.fuente !== 'real') return;
     const c = pos.coords, rec = nowS();
-    let t = (pos.timestamp - T_ORIGIN) / 1000;
+    let t = (pos.timestamp - origen()) / 1000;
     if (!(t <= rec + 0.3 && t >= rec - 3)) t = rec;  // marca de tiempo dudosa: usar la de llegada
     const last = sens.ultGps;
     if (last && t <= last.t) return;
@@ -198,8 +206,13 @@
   }
   function onGpsError(err) {
     if (err.code === 1) {
-      mensaje('El permiso de ubicación está negado. Actívalo para este sitio en la configuración del navegador y recarga la página.', true);
-      $('#chipGps').className = 'chip bad';
+      // sin permiso no hay medición: regresa el botón para volver a intentar al darlo (antes había que cerrar la app, y en la
+      // sala de Race 1 vs 1 el teléfono aparecía como listo)
+      sens.sinPermiso = true; sens.activo = false;
+      if (sens.watch != null) { navigator.geolocation.clearWatch(sens.watch); sens.watch = null; }
+      pintarSensores();
+      pintarCam();
+      mensaje('El permiso de ubicación está negado. Actívalo para Drag Tree en los ajustes del teléfono o del navegador y vuelve a tocar "Activar sensores". Si sigue igual, cierra la app y ábrela otra vez.', true);
     } else if (err.code === 2) {
       mensaje('No hay señal de ubicación. Sal al aire libre y revisa que la ubicación del teléfono esté encendida.', true);
     }
@@ -213,7 +226,7 @@
     if (!g || g.x == null) return;
     const rec = nowS();
     let t = e.timeStamp;
-    t = !t ? rec : (t > 1e11 ? (t - T_ORIGIN) / 1000 : t / 1000);
+    t = !t ? rec : (t > 1e11 ? (t - origen()) / 1000 : t / 1000);
     if (Math.abs(t - rec) > 2) t = rec;
     sens.motion = true;
     pushAcc(t, g.x, g.y, g.z);
@@ -230,6 +243,32 @@
     chips();
   }
 
+  function vigilarPosicion() {
+    if (sens.watch != null) navigator.geolocation.clearWatch(sens.watch);
+    sens.watch = navigator.geolocation.watchPosition(onPosition, onGpsError, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  }
+  // Al regresar a la app el GPS a veces ya no vuelve a mandar nada (pasa en iPhone) y no había cómo pedirlo otra vez sin
+  // cerrarla: si en 5 s no llega una lectura, se pide de nuevo.
+  function revivirGps() {
+    const antes = sens.ultGpsRec;
+    setTimeout(() => { if (sens.activo && document.visibilityState === 'visible' && sens.ultGpsRec === antes) vigilarPosicion(); }, 5000);
+  }
+  // Para la sala de Race 1 vs 1: con qué cuenta este teléfono (los mismos límites que "Armar medición")
+  function estadoGps() {
+    if (sens.sinPermiso) return 'sin_permiso';
+    if (!sens.activo) return 'apagado';
+    if (!sens.ultGps || nowS() - sens.ultGpsRec > 4) return 'buscando';
+    if (!S.usar_acc || !(nowS() - sens.ultAccRec < 2)) return 'solo_gps';
+    return sens.ultGps.hacc > 15 ? 'debil' : 'listo';
+  }
+  // El botón se queda si falta el permiso de movimiento: iPhone y (desde 2026) Chrome lo preguntan, y si se cierra la
+  // pregunta no había cómo volver a darlo. Sin acelerómetro la reacción sale ~0.3 s mal (con él, menos de 0.02).
+  function pintarSensores() {
+    const b = $('#btnSensores');
+    b.hidden = sens.activo && !sens.sinMov;
+    b.textContent = sens.activo ? 'Dar permiso de movimiento' : 'Activar sensores';
+  }
+
   async function activarSensores() {
     mensaje('');
     // iOS: el permiso de movimiento debe pedirse primero, dentro del toque
@@ -243,14 +282,13 @@
     }
     if (!('geolocation' in navigator)) { mensaje('Este navegador no tiene acceso a la ubicación.', true); return; }
     if (motionOk && 'DeviceMotionEvent' in window) window.addEventListener('devicemotion', onMotion);
-    else if (!motionOk) mensaje('Sin permiso de movimiento: se medirá solo con GPS (menos preciso).');
+    else if (!motionOk) mensaje('Sin permiso de movimiento se mide solo con GPS, menos preciso. Toca "Dar permiso de movimiento"; si no sale la pregunta, cierra la app y ábrela otra vez.');
     if (S.cam) await pedirPermisoCam();
-    sens.watch = navigator.geolocation.watchPosition(onPosition, onGpsError,
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
-    sens.activo = true;
+    sens.activo = true; sens.sinPermiso = false; sens.sinMov = !motionOk;
     pedirPantalla();
-    $('#btnSensores').hidden = true;
+    pintarSensores();
     pintarCam();
+    vigilarPosicion();
     setTimeout(() => {
       if (sens.activo && !sens.motion && sens.fuente === 'real' && !$('#idleMsg').textContent)
         mensaje('No llegan datos del acelerómetro: se medirá solo con GPS (menos preciso).');
@@ -260,7 +298,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      if (sens.activo) pedirPantalla();
+      if (sens.activo) { pedirPantalla(); revivirGps(); }
       if (ses.fase === 'espera' || ses.fase === 'corrida') {
         if (ses.oculta) logEvento('La app estuvo en segundo plano: el GPS pudo pausarse.', 'red');
       }
@@ -276,7 +314,7 @@
     const prec = sens.ultGps ? sens.ultGps.hacc : NaN;
     const g = $('#chipGps');
     if (sens.fuente === 'demo') g.className = 'chip on';
-    else if (!sens.activo) g.className = 'chip';
+    else if (!sens.activo) g.className = sens.sinPermiso ? 'chip bad' : 'chip';
     else if (!gpsVivo) g.className = 'chip bad';
     else g.className = 'chip ' + (prec <= 15 ? 'on' : 'warn');
     const a = $('#chipAcc');
@@ -387,7 +425,7 @@
     $('#liveMain').innerHTML = `0<small>${velU()}</small>`;
     $('#medirSesion').style.setProperty('--vel', '0');   // aguja del Tablero
     $('#liveSub').hidden = true; $('#track').hidden = true; $('#trackFill').style.width = '0';
-    $('#btnTerminar').hidden = true; $('#btnCancelar').hidden = false;
+    $('#btnTerminar').hidden = true; $('#btnCancelar').hidden = false; pintarCancelar(false);
     $('#eventLog').innerHTML = ''; $('#gpsLine').textContent = ses.demo ? 'Corrida simulada' : '';
     pintarPista();
     ses.camFalla = null; ses.camInfo = null;
@@ -440,6 +478,7 @@
         logEvento(`Movimiento ignorado (${fmtV(e.vmax * 3.6, 0)} ${velU()}, ${Math.round(e.dist)} m): no fue arranque.`);
       } else if (e.tipo === 'arranque') {
         ses.fase = 'corrida';
+        if (ses.carrera && ses.carrera.alArrancar) ses.carrera.alArrancar();
         detenerCamara(false);
         $('#sesTitulo').textContent = 'Corrida en curso';
         $('#sesTexto').textContent = 'Arranque detectado. La medición termina sola al pasar la meta.';
@@ -465,6 +504,7 @@
   function finCorrida(motivo) {
     if (ses.fase !== 'corrida') return;
     ses.fase = 'procesando';
+    $('#btnTerminar').hidden = $('#btnCancelar').hidden = true;   // ya se midió: un toque aquí no debe tirarla
     $('#sesTitulo').textContent = 'Calculando…';
     $('#sesTexto').textContent = motivo === 'meta' ? 'Meta superada.' :
       motivo === 'detenido' ? 'Vehículo detenido.' : motivo === 'sin GPS' ? 'Se perdió el GPS.' : 'Corrida terminada.';
@@ -472,6 +512,7 @@
   }
 
   async function finalizar() {
+    if (ses.fase !== 'procesando') return;   // se salió de la medición mientras calculaba
     pararDemo();
     const cfg = Object.assign(cfgActual(), { t_inicio_busqueda: ses.det.tArr - 0.5 });
     let R;
@@ -493,11 +534,13 @@
       try { datosCam = await analizarCamara(run, R); } catch (e) { run.cam = { v: 1, motivo: 'error', error: String(e && e.message || e) }; }
     }
     detenerCamara();
-    await DB.put(run);
+    if (!(await DB.put(run))) run.avisos.push('No se pudo guardar en este teléfono (¿ya no tiene espacio?). Expórtala antes de cerrar la app: si no, se pierde.');
     if (datosCam && S.cam_cuadros !== false) await DB.putCam(datosCam);
     if (run.cam && !run.demo) aprenderSesgo();
     ses.fase = 'resultado';
-    if (ses.carrera && ses.carrera.mostrar) ses.carrera.mostrar(run);
+    const carrera = ses.carrera;
+    ses.carrera = null; ses.distCarrera = null;   // la siguiente medición ya no es de esta carrera
+    if (carrera && carrera.mostrar) carrera.mostrar(run);
     else mostrarResultado(run, true);
   }
 
@@ -717,13 +760,30 @@
         } catch (e) { res(null); }
       });
     },
+    // → true si quedó guardada en el teléfono; si no, se queda en memoria (se ve en el Historial hasta cerrar la app)
     async put(run) {
       const ok = await this.tx('readwrite', (st) => st.put(run));
-      if (ok == null) { this.mem = this.mem.filter((r) => r.id !== run.id); this.mem.push(run); }
+      this.mem = this.mem.filter((r) => r.id !== run.id);
+      if (ok == null) this.mem.push(run);
+      return ok != null;
     },
     async todos() {
       const r = await this.tx('readonly', (st) => st.getAll());
-      return (r || this.mem).slice().sort((a, b) => b.id - a.id);
+      return (r || []).concat(this.mem).sort((a, b) => b.id - a.id);
+    },
+    // La última con resultado, sin leer todo el historial (cada corrida trae sus datos crudos: con muchas, abrir Medir tardaba)
+    async ultima() {
+      const m = this.mem.filter((x) => x.ok).sort((a, b) => b.id - a.id)[0] || null;
+      const db = await this.abrir();
+      if (!db) return m;
+      const r = await new Promise((res) => {
+        try {
+          const rq = db.transaction('runs', 'readonly').objectStore('runs').openCursor(null, 'prev');   // la llave es la fecha
+          rq.onsuccess = () => { const c = rq.result; if (!c || c.value.ok) res(c ? c.value : null); else c.continue(); };
+          rq.onerror = () => res(null);
+        } catch (e) { res(null); }
+      });
+      return m && (!r || m.id > r.id) ? m : r;
     },
     async borrar(id) {
       await this.tx('readwrite', (st) => st.delete(id)); this.mem = this.mem.filter((r) => r.id !== id);
@@ -1194,7 +1254,7 @@
   async function pintarUltima() {
     const b = $('#ultCorrida'), caja = $('#ultCaja');
     if (!b || !caja) return;
-    const r = (await DB.todos()).find((x) => x.ok);
+    const r = await DB.ultima();
     // la tacha la quita hasta la siguiente corrida (1 nov, Daniel): se guarda cuál se quitó
     caja.hidden = !r || LS.get('dragtrim.ultOculta', null) === r.id;
     caja.classList.remove('saliendo');
@@ -1570,7 +1630,7 @@
   inAn.checked = S.anim !== false;
   inAn.onchange = () => { S.anim = inAn.checked; guardarAjustes(); aplicarTema(); };
   $('#btnBorrarHist').onclick = async () => { if (confirm('¿Borrar todas las corridas guardadas?')) { await DB.borrarTodo(); pintarHistorial(); } };
-  $('#verText').textContent = `Drag Tree ${APP_VERSION}, algoritmo v2.3 (mismo que el script de MATLAB).`;
+  $('#verText').textContent = `Drag Tree ${APP_VERSION}, algoritmo ${(/v[\d.]+\d/.exec(C.defaultConfig().version) || ['v2'])[0]} (el mismo del script de MATLAB).`;
 
   $('#btnSensores').onclick = activarSensores;
   const intentarArmar = (carril) => {
@@ -1676,7 +1736,18 @@
       document.getElementById(o.getAttribute('aria-controls')).hidden = !(abrir && o === b);
     }
   };
-  $('#btnCancelar').onclick = () => { const c = ses.carrera; salirSesion(); if (c && c.alCancelar) c.alCancelar(); };   // Race 1 vs 1: avisa al otro teléfono
+  // Con la corrida en curso, "Cancelar" pide un segundo toque: uno sin querer (está junto a "Terminar corrida") la borraba. No es
+  // un confirm() porque detiene la app mientras contestan y se perderían lecturas.
+  let tDudaCancelar = 0;
+  function pintarCancelar(duda) {
+    clearTimeout(tDudaCancelar); tDudaCancelar = duda ? setTimeout(pintarCancelar, 3000) : 0;
+    $('#btnCancelar').textContent = duda ? 'Toca otra vez: se pierde esta corrida' : 'Cancelar';
+  }
+  $('#btnCancelar').onclick = () => {
+    if (ses.fase === 'corrida' && !tDudaCancelar) { pintarCancelar(true); return; }
+    pintarCancelar(false);
+    const c = ses.carrera; salirSesion(); if (c && c.alCancelar) c.alCancelar();   // Race 1 vs 1: avisa al otro teléfono
+  };
   $('#btnTerminar').onclick = () => finCorrida('manual');
 
   // ------------------------------------------------------------ instalación (PWA)
@@ -1754,7 +1825,7 @@
     ses.demo = !!o.simulado;
     ses.distCarrera = o.dist || null;
     armar(null);
-    ses.carrera = { alTerminar: o.alTerminar, mostrar: o.mostrar, alCancelar: o.alCancelar };
+    ses.carrera = { alArrancar: o.alArrancar, alTerminar: o.alTerminar, mostrar: o.mostrar, alCancelar: o.alCancelar };
     $('#sesTitulo').textContent = 'Race 1 vs 1';
     $('#sesTexto').textContent = 'Medición armada: al pasar la meta sale la boleta de los dos carriles.';
     $('#gpsLine').textContent = o.simulado ? 'Tu auto es simulado' : '';
@@ -1789,7 +1860,8 @@
   window.DragApp = {
     version: APP_VERSION, ajustes: S,
     sensoresActivos: () => sens.activo, activarSensores, pedirPantalla,
-    armarCarrera, simularCarrera, salir: salirSesion, fase: () => ses.fase,
+    armarCarrera, simularCarrera, salir: salirSesion, fase: () => ses.fase, estadoGps,
+    corridaEnPantalla: () => ($('#vResultado').hidden || !ses.ultimoRun ? null : ses.ultimoRun.id),
     guardar: (run) => DB.put(run), mostrarResultado, pantallaResultado, formatoRT, velU, velConv,
   };
   window.__dragtrim = { S, buf, ses, sens, DB, pintarCam };   // para pruebas

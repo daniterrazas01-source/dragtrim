@@ -31,24 +31,33 @@
   // cancela en los dos (el aviso llega antes de los ámbar). Solo con un otro teléfono que también late (0.7.4 o más nueva).
   const LATIDO_MS = 250, REVISION_MS = 1000, SILENCIO_MS = 1500;
   const otroCarril = (c) => (c === 'izq' ? 'der' : 'izq');
+  const CANCELO = 'El otro carril canceló la salida.';
 
   // lo que se sabe del otro teléfono (err: cota de su reloj contra la sala; seFue: tocó "Salir")
-  const otroNuevo = () => ({ listo: false, sensores: false, sinc: false, err: null, app: null, visto: false, seFue: false, late: false });
+  const otroNuevo = () => ({ listo: false, sensores: false, gps: null, sinc: false, err: null, app: null, visto: false, seFue: false, late: false });
   const R = {
     fase: 'cerrado',   // cerrado | inicio | emparejar | sala | arbol | corriendo | boleta | detalle (viendo su corrida)
     rol: null, simulado: false, E: null, id: '', carrilAnf: 'izq', intento: 0,
     cfg: Object.assign({ arbol: 'pro', dist: 402.336 }, LS.get('dragtrim.carrera.cfg', {})),
     yo: { listo: false }, otro: otroNuevo(),
     ronda: 0, prog: null, tVerde: NaN, tUltAmbar: NaN, raf: 0, timers: [], okSalida: false, tOtro: 0, anulada: 0,
-    resYo: null, resOtro: null, runYo: null, marcador: { izq: 0, der: 0 }, contadas: new Set(),
+    salida: null, tMandado: 0,   // con qué se corrió esta ronda (carril, árbol, distancia, sincronía): en la sala ya pudo cambiar
+    resYo: null, resOtro: null, resMandado: false, runYo: null, marcador: { yo: 0, otro: 0 }, contadas: new Set(),
+    motivo: '',        // por qué se canceló la salida: se queda en la sala hasta volver a tocar Listo
     escaner: null, cam: null, codigoMio: '', autoSim: false,
   };
   const miCarril = () => (R.rol === 'invitado' ? otroCarril(R.carrilAnf) : R.carrilAnf);
   const esAnfitrion = () => R.rol === 'anfitrion';
   const usaSimulado = () => SIM_SENS || (R.simulado && !A().sensoresActivos());
   const esSala = () => !!(R.E && R.E.tipo === 'sala');
+  // Cómo está la medición de cada teléfono. Sin GPS no deja ponerse Listo, igual que "Armar medición": antes la sala decía
+  // "Sensores listos" aunque el permiso estuviera negado o no hubiera señal, y la carrera se perdía con un "No salió".
+  const GPS_TXT = { simulado: 'Auto simulado', apagado: 'Sin sensores', sin_permiso: 'Sin permiso de ubicación', buscando: 'Buscando GPS…', solo_gps: 'Solo GPS, sin acelerómetro', debil: 'GPS débil', listo: 'Sensores listos' };
+  const GPS_SIRVE = new Set(['simulado', 'solo_gps', 'debil', 'listo']);
+  const miGps = () => (usaSimulado() ? 'simulado' : A().estadoGps());
   // Reloj del programa del árbol: por la sala, la hora de la sala; por Wi-Fi, la del teléfono que creó la carrera
   const enRef = () => !!R.E && (esSala() || !esAnfitrion());
+  const relojAlDia = () => { if (R.E && R.E.revisarReloj) R.E.revisarReloj(); };   // por si el teléfono se durmió (sala.js)
   const aRef = (t) => (enRef() ? R.E.aOtro(t) : t);
   const deRef = (t) => (enRef() ? R.E.aLocal(t) : t);
   // Qué tan parejas salen las dos verdes (cota, ms): por la sala se suman la de los dos teléfonos contra ella
@@ -62,6 +71,26 @@
     let id = LS.get('dragtrim.carrera.id', '');
     if (!id) { id = 'T' + Math.random().toString(36).slice(2, 12); LS.set('dragtrim.carrera.id', id); }
     return id;
+  }
+
+  // La sala abierta se recuerda en este teléfono: si se cierra la app (o el teléfono la cierra para ahorrar memoria), "Volver
+  // a la sala" regresa con el mismo lugar, la ronda y el marcador. Antes, quien creó la sala ya no podía volver a entrar.
+  const SALA_LS = 'dragtrim.carrera.sala', SALA_VIVE_MS = 12 * 3600 * 1000;
+  function recordarSala() {
+    if (!esSala()) return;
+    LS.set(SALA_LS, { codigo: R.E.codigo, rol: R.rol, t: Date.now(), id: R.id, carrilAnf: R.carrilAnf, ronda: R.ronda, marcador: R.marcador, contadas: [...R.contadas].slice(-5),
+      res: R.resYo, corriendo: !R.resYo && (R.fase === 'arbol' || R.fase === 'corriendo') });
+  }
+  function salaGuardada() {
+    const g = LS.get(SALA_LS, null);
+    return g && window.DragSala && DragSala.RE_CODIGO.test(g.codigo || '') && (g.rol === 'anfitrion' || g.rol === 'invitado') && Date.now() - g.t < SALA_VIVE_MS ? g : null;
+  }
+  function restaurar(g) {
+    const n = (x) => (isFin(x) && x > 0 ? x : 0), m = g.marcador || {};
+    R.id = g.id || ''; R.carrilAnf = g.carrilAnf === 'der' ? 'der' : 'izq'; R.ronda = n(g.ronda);
+    R.marcador = { yo: n(m.yo), otro: n(m.otro) }; R.contadas = new Set(g.contadas || []);
+    // se cerró a media corrida: esa medición se perdió; el rival recibe un "no terminó" en vez de esperar para siempre
+    R.resYo = g.res || (g.corriendo ? { ok: false, motivo: 'Se cerró la app' } : null);
   }
 
   function despues(ms, fn) { const id = setTimeout(fn, ms); R.timers.push(id); return id; }
@@ -89,6 +118,9 @@
     if (R.fase !== 'cerrado') { volver(); return; }
     R.fase = 'inicio';
     verPaso('rcInicio'); chip(''); aviso($('#rcInicioMsg'), '');
+    const g = salaGuardada(), b = $('#rcVolverSala');
+    b.hidden = !g; b.disabled = false;
+    if (g) b.textContent = `Volver a la sala ${g.codigo}`;
     mostrarOverlay(true);
   }
   function apagarCamara() {
@@ -101,24 +133,30 @@
     const E = R.E; R.E = null;   // primero se suelta: lo que avise al cerrarse ya no toca las pantallas
     if (E) { try { E.enviar({ tipo: 'adios' }); } catch (e) { /* */ } try { E.cerrar(); } catch (e) { /* */ } }
     R.rol = null; R.simulado = false; R.fase = 'cerrado'; R.intento++;
-    R.yo.listo = false; R.otro = otroNuevo();
-    R.resYo = null; R.resOtro = null; R.runYo = null; R.prog = null; R.anulada = 0;
-    R.marcador = { izq: 0, der: 0 }; R.contadas = new Set(); R.ronda = 0;
+    R.yo.listo = false; R.otro = otroNuevo(); R.motivo = '';
+    R.resYo = null; R.resOtro = null; R.runYo = null; R.prog = null; R.salida = null; R.anulada = 0;
+    R.marcador = { yo: 0, otro: 0 }; R.contadas = new Set(); R.ronda = 0;
     mostrarOverlay(false);
     // siempre de regreso a Medir: la boleta de la carrera puede seguir en pantalla aunque la medición ya se haya cerrado
     // (al cancelar ya corriendo o con "No salió"); antes "Salir de la carrera" no hacía nada ahí (Daniel, 31 oct)
     A().salir();
   }
   function botonSalir() {
-    if (R.fase === 'arbol') { cancelarRonda('Cancelaste la salida.', true); return; }
+    // con la verde ya encendida es "Canceló la corrida", como en la pantalla de la medición: la carrera cuenta
+    if (R.fase === 'arbol') { if (isFin(R.tVerde)) { A().salir(); alCancelar(); } else cancelarRonda('Cancelaste la salida.', CANCELO); return; }
     if (R.fase === 'sala' && !confirm('¿Salir de la carrera? Se corta la conexión con el otro teléfono.')) return;
+    terminar();
+  }
+  // Desde la boleta: si el resultado no ha salido de este teléfono (sin señal), el otro se quedaría esperándolo
+  function salirDeBoleta() {
+    if (R.resYo && !R.resMandado && R.E && !confirm('Tu resultado todavía no le llega al otro teléfono porque aquí no hay señal. ¿Salir de todos modos?')) return;
     terminar();
   }
   // Desde el resultado o el historial: regresa a la sala de la carrera abierta
   function volver() {
     if (!R.E) { terminar(); abrir(); return; }
     A().salir();   // debajo de la sala queda Medir, no la boleta anterior
-    R.yo.listo = false; enviarEstado();
+    R.yo.listo = false; R.motivo = ''; enviarEstado();
     entrarSala();
   }
 
@@ -195,37 +233,67 @@
     }
     if (tok !== R.intento) { S.cerrar(); return; }
     $('#rcEntrar').disabled = false;
+    const g = salaGuardada();
+    if (g && g.codigo === cod && g.rol === 'invitado') restaurar(g);   // volvió tecleando el código
     R.E = escuchar(S);
+    alEstado(S.estado, { motivo: S.motivo });
+  }
+  // "Volver a la sala": la misma de antes, con el mismo lugar (también quien la creó)
+  async function volverASala() {
+    const g = salaGuardada(), b = $('#rcVolverSala');
+    if (!g || !SALA_URL) return;
+    const tok = ++R.intento;
+    b.disabled = true; aviso($('#rcInicioMsg'), `Volviendo a la sala ${g.codigo}…`);
+    const S = DragSala.crear({ url: SALA_URL, rol: g.rol, codigo: g.codigo, id: idTelefono(), crear: false });
+    try { await S.iniciar(); }
+    catch (e) {
+      S.cerrar();
+      if (tok !== R.intento) return;
+      b.disabled = false;
+      if (e && e.causa === 'sin_red') { aviso($('#rcInicioMsg'), e.message, true); return; }
+      LS.set(SALA_LS, null); b.hidden = true;
+      aviso($('#rcInicioMsg'), 'Esa sala ya no se puede abrir. Crea otra o entra con un código.', true);
+      return;
+    }
+    if (tok !== R.intento) { S.cerrar(); return; }
+    R.rol = g.rol; R.simulado = false; restaurar(g);
+    R.E = escuchar(S);
+    entrarSala();
     alEstado(S.estado, { motivo: S.motivo });
   }
   async function crear() {
     if (!window.DragEnlace || !window.DragQR) return;
     R.rol = 'anfitrion'; R.simulado = false; R.id = Math.random().toString(36).slice(2, 10);
-    R.fase = 'emparejar'; R.intento++;
+    R.fase = 'emparejar';
+    const tok = ++R.intento;
     verPaso('rcQr');
     $('#rcQrPaso').textContent = 'Paso 1 de 2'; $('#rcQrTit').textContent = 'Escanea este código con el otro teléfono';
     aviso($('#rcQrTxt'), 'Preparando el código…');
     $('#rcLeerResp').hidden = true; $('#rcQrEspera').hidden = true;
     limpiarQr();
     // con permiso de cámara el navegador pone las IP reales en el código (sin él puede no conectar)
-    R.cam = await DragQR.pedirCamara();
+    const cam = await DragQR.pedirCamara();
+    if (tok !== R.intento) { DragQR.soltar(cam); return; }   // salió (o empezó otra vez) mientras contestaba el permiso
+    R.cam = cam;
+    let codigo = '';
     try {
-      nuevoEnlace('anfitrion');
-      R.codigoMio = await R.E.oferta();
+      codigo = await nuevoEnlace('anfitrion').oferta();
     } catch (e) {
+      if (tok !== R.intento) return;
       aviso($('#rcQrTxt'), 'No se pudo preparar la conexión: ' + (e && e.message || e), true);
       apagarCamara();
       return;
     }
+    if (tok !== R.intento) return;
+    R.codigoMio = codigo;
     apagarCamara();
-    if (R.fase !== 'emparejar') return;
     DragQR.dibujar($('#rcQrCanvas'), R.codigoMio);
     aviso($('#rcQrTxt'), 'En el otro teléfono: Race 1 vs 1 → "Unirme a una carrera", y apunta su cámara aquí.');
     $('#rcLeerResp').hidden = false;
   }
   function unirme() {
     if (!window.DragEnlace || !window.DragQR) return;
-    R.rol = 'invitado'; R.simulado = false; R.fase = 'emparejar';
+    R.rol = 'invitado'; R.simulado = false; R.fase = 'emparejar'; R.intento++;
     escanear('o', 'Paso 1 de 2', 'Escanea el código del teléfono que creó la carrera');
   }
   // Abre la cámara para leer el código del otro: 'o' = oferta (invitado), 'a' = respuesta (anfitrión)
@@ -248,6 +316,7 @@
   // Código del otro teléfono (leído con la cámara o pegado)
   async function usarCodigo(codigo) {
     codigo = String(codigo || '').trim();
+    const tok = R.intento;   // si sale a medias, lo que falte por contestar ya no toca nada
     try {
       if (esAnfitrion()) {
         aviso($('#rcEscTxt'), 'Conectando…');
@@ -261,9 +330,14 @@
         aviso($('#rcQrTxt'), 'Preparando tu código…'); $('#rcLeerResp').hidden = true; $('#rcQrEspera').hidden = true; limpiarQr();
         if (R.E) { const viejo = R.E; R.E = null; try { viejo.cerrar(); } catch (e) { /* */ } }
         // la cámara sigue prendida mientras se arma la respuesta: así el código lleva la IP real
-        if (!R.cam && !R.escaner) R.cam = await DragQR.pedirCamara();
-        nuevoEnlace('invitado');
-        R.codigoMio = await R.E.responder(codigo);
+        if (!R.cam && !R.escaner) {
+          const cam = await DragQR.pedirCamara();
+          if (tok !== R.intento) { DragQR.soltar(cam); return; }
+          R.cam = cam;
+        }
+        const mio = await nuevoEnlace('invitado').responder(codigo);
+        if (tok !== R.intento) return;
+        R.codigoMio = mio;
         apagarCamara();
         DragQR.dibujar($('#rcQrCanvas'), R.codigoMio);
         aviso($('#rcQrTxt'), 'En el otro teléfono toca "Ya lo escaneó: leer su código" y apunta su cámara aquí.');
@@ -272,6 +346,7 @@
         esperarConexion();
       }
     } catch (e) {
+      if (tok !== R.intento) return;
       apagarCamara();
       const msg = String(e && e.message || e);
       if (!$('#rcTexto').hidden) { aviso($('#rcTxtMio'), msg, true); return; }
@@ -297,16 +372,26 @@
   // ---------------------------------------------------------------- conexión y mensajes
   function enviar(m) { return R.E ? R.E.enviar(m) : false; }
   function enviarEstado() {
-    const rel = R.E && R.E.reloj;
-    enviar({ tipo: 'estado', ronda: R.ronda, listo: R.yo.listo, sensores: usaSimulado() || A().sensoresActivos(), sinc: !!(rel && rel.listo), err: rel && isFin(rel.error_ms) ? +rel.error_ms.toFixed(1) : null });
+    const rel = R.E && R.E.reloj, gps = miGps();
+    enviar({ tipo: 'estado', ronda: R.ronda, listo: R.yo.listo, sensores: GPS_SIRVE.has(gps), gps, sinc: !!(rel && rel.listo), err: rel && isFin(rel.error_ms) ? +rel.error_ms.toFixed(1) : null });
+  }
+  function enviarResultado() { if (R.resYo && R.ronda) { R.resMandado = enviar({ tipo: 'resultado', ronda: R.ronda, res: R.resYo }); R.tMandado = performance.now(); } }
+  // Al entrar o volver: quién soy, la carrera, cómo voy y mi resultado. También si el otro no está ("esperando"): la sala
+  // guarda lo último de cada quien para dárselo cuando vuelva, aunque para entonces este teléfono ya no esté.
+  function presentarse() {
+    enviar({ tipo: 'hola', app: A().version, rol: R.rol, id: R.id, late: true });
+    enviarConfig(); enviarEstado(); enviarResultado();
   }
   function enviarConfig() { if (esAnfitrion()) enviar({ tipo: 'config', arbol: R.cfg.arbol, dist: R.cfg.dist, carrilAnf: R.carrilAnf }); }
   function alEstado(est, info) {
     const motivo = (info && info.motivo) || '';
+    // se fue la señal poco después de mandar el resultado (tarda ~5 s en notarse): no se sabe si salió; al volver se repite
+    if (est === 'desconectado' && performance.now() - R.tMandado < 6000) R.resMandado = false;
     if (esSala() && R.fase === 'emparejar') {
       // por la sala: el anfitrión espera con su código en pantalla; el invitado entra a la sala aunque el otro aún no esté
       if (est === 'fallo') { aviso($(esAnfitrion() ? '#rcCodigoMsg' : '#rcUnirMsg'), motivo || 'No se pudo conectar con la sala.', true); return; }
       if (est === 'esperando') {
+        presentarse();
         if (esAnfitrion()) { chip(''); $('#rcCodigoEspera').hidden = false; aviso($('#rcCodigoMsg'), ''); }
         else { entrarSala(); chip('Esperando rival…', 'mal'); }
         return;
@@ -321,15 +406,14 @@
     }
     if (est === 'conectado') {
       chip('');
-      enviar({ tipo: 'hola', app: A().version, rol: R.rol, id: R.id, late: true });
-      enviarConfig(); enviarEstado();
-      reenviarResultado();
+      presentarse();
       if (R.fase === 'emparejar') { apagarCamara(); limpiarTimers(); entrarSala(); }
       else if (R.fase === 'sala') pintarSala();
     } else if (est === 'esperando') {
       // por la sala: este teléfono sigue dentro, el otro se salió o perdió la señal (lo que mande al volver, llega)
       R.otro.listo = false;
       chip(R.otro.seFue ? 'El rival salió' : 'Esperando rival…', 'mal');
+      presentarse();
       if (R.fase === 'sala') pintarSala();
     } else if (est === 'desconectado') {
       chip(esSala() ? 'Sin señal, reintentando…' : 'Sin conexión, reintentando…', 'mal');
@@ -339,16 +423,21 @@
       R.otro.listo = false;
       if (R.fase === 'sala') pintarSala();
     }
+    pintarEspera();
   }
   function alMensaje(m) {
     if (!m || typeof m.tipo !== 'string') return;
     switch (m.tipo) {
       case 'hola':
         R.otro.visto = true; R.otro.app = m.app || null; R.otro.seFue = false; R.otro.late = !!m.late;
+        if (!esAnfitrion() && typeof m.id === 'string' && m.id) R.id = m.id.slice(0, 40);   // la misma carrera en los dos zips
         if (R.fase === 'sala') pintarSala();
         break;
       case 'config':
         if (esAnfitrion()) break;
+        // "Listo" fue para la carrera que se veía: si cambia (la medición ya estaba armada con la otra distancia), se quita
+        if (R.fase === 'sala' && R.yo.listo && ((isFin(m.dist) && m.dist !== R.cfg.dist) || (m.arbol && m.arbol !== R.cfg.arbol) || (m.carrilAnf && m.carrilAnf !== R.carrilAnf)))
+          quitarListo('El otro teléfono cambió la carrera. Revísala y vuelve a tocar Listo.');
         if (m.arbol === 'pro' || m.arbol === 'full') R.cfg.arbol = m.arbol;
         if (isFin(m.dist)) R.cfg.dist = m.dist;
         if (m.carrilAnf === 'izq' || m.carrilAnf === 'der') R.carrilAnf = m.carrilAnf;
@@ -358,8 +447,12 @@
         // un "Listo" de antes de la última salida no cuenta (puede llegar tarde); si el anfitrión ya va en otra ronda
         // (canceló una salida que aquí no llegó), el invitado se pone en esa
         const r = isFin(m.ronda) ? m.ronda : R.ronda;
-        if (!esAnfitrion() && r > R.ronda) R.ronda = r;
+        if (r > R.ronda && !(esAnfitrion() && R.fase !== 'sala')) {
+          R.ronda = r;
+          if (!esAnfitrion() && R.fase === 'sala' && R.yo.listo) quitarListo('Una salida no alcanzó a llegar a este teléfono. Vuelvan a tocar Listo.');
+        }
         R.otro.listo = !!m.listo && r >= R.ronda; R.otro.sensores = !!m.sensores; R.otro.sinc = !!m.sinc;
+        R.otro.gps = GPS_TXT[m.gps] ? m.gps : null;
         R.otro.err = isFin(m.err) ? m.err : null;
         if (R.fase === 'sala') { pintarSala(); revisarSalida(); }
         break;
@@ -376,7 +469,7 @@
       case 'cancelar':
         // solo antes de la verde: ya corriendo, cada carril termina su corrida
         if (!esAnfitrion() && isFin(m.ronda) && m.ronda > R.ronda && R.fase === 'sala') R.ronda = m.ronda;   // la salida no llegó aquí
-        if (m.ronda === R.ronda && (R.fase === 'sala' || (R.fase === 'arbol' && !isFin(R.tVerde)))) cancelarRonda(m.motivo || 'El otro carril canceló la salida.', false);
+        if (m.ronda === R.ronda && (R.fase === 'sala' || (R.fase === 'arbol' && !isFin(R.tVerde)))) cancelarRonda(m.motivo || CANCELO);
         // el árbol ya había bajado aquí pero en el otro no (se perdió la señal en el peor momento): esta carrera no cuenta
         else if (m.ronda === R.ronda && R.ronda !== R.anulada && ['arbol', 'corriendo', 'boleta', 'detalle'].includes(R.fase)) {
           R.anulada = R.ronda;
@@ -385,12 +478,13 @@
         }
         break;
       case 'resultado':
-        if (m.ronda === R.ronda && m.res) { R.resOtro = m.res; alResultadoOtro(); }
+        if (m.ronda === R.ronda && m.res && typeof m.res === 'object') { R.resOtro = m.res; alResultadoOtro(); }
         break;
       case 'adios':
         chip('El rival salió', 'mal');
         R.otro.listo = false; R.otro.seFue = true;
         if (R.fase === 'sala') pintarSala();
+        pintarEspera();
         break;
     }
   }
@@ -402,7 +496,16 @@
     verPaso('rcSala');
     mostrarOverlay(true);
     if (A().sensoresActivos()) A().pedirPantalla();
+    recordarSala();
     pintarSala();
+    vigilarGps(miGps());
+  }
+  // el GPS cambia solo (llega la señal, se pierde): la sala lo revisa cada segundo y se lo dice al otro
+  function vigilarGps(antes) {
+    if (R.fase !== 'sala') return;
+    const g = miGps();
+    if (g !== antes) { pintarSala(); enviarEstado(); }
+    despues(1000, () => vigilarGps(g));
   }
   function pintarSala() {
     const yo = miCarril(), rel = R.E && R.E.reloj;
@@ -410,12 +513,13 @@
       const card = $('#rcCarril_' + c), mio = c === yo;
       card.classList.toggle('mio', mio);
       card.querySelector('.rc-quien').textContent = mio ? 'Tú' : (R.simulado ? 'Rival simulado' : 'El otro teléfono');
-      const sens = mio ? (usaSimulado() || A().sensoresActivos()) : R.otro.sensores;
+      const gps = mio ? miGps() : (R.otro.gps || (R.otro.sensores ? 'listo' : 'apagado'));
+      const sens = gps === 'listo' || gps === 'simulado';   // en verde solo lo que mide completo
       const listo = mio ? R.yo.listo : R.otro.listo;
       const conectado = mio || (R.E && R.E.estado === 'conectado' && R.otro.visto);
       card.querySelector('.rc-est').innerHTML = [
         conectado ? '' : '<li class="no">Sin conexión</li>',
-        `<li class="${sens ? 'si' : 'no'}">${sens ? (mio && usaSimulado() ? 'Auto simulado' : 'Sensores listos') : 'Sin sensores'}</li>`,
+        `<li class="${sens ? 'si' : 'no'}">${GPS_TXT[gps]}</li>`,
         `<li class="${listo ? 'si' : 'no'}">${listo ? 'Listo' : 'Esperando'}</li>`,
       ].join('');
     }
@@ -428,68 +532,90 @@
     // árbol y distancia: los elige quien creó la carrera
     const puede = esAnfitrion();
     for (const [id, val] of [['#segRcArbol', R.cfg.arbol], ['#segRcDist', String(R.cfg.dist)]]) {
-      $(id).querySelectorAll('button').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.v === val)); b.disabled = !puede || R.yo.listo; });
+      $(id).querySelectorAll('button').forEach((b) => { b.setAttribute('aria-checked', String(b.dataset.v === val)); b.disabled = !puedeCambiar(); });
     }
-    $('#rcCfgNota').textContent = puede ? (R.yo.listo ? 'Para cambiarlo, toca "Ya no estoy listo".' : 'Tú eliges el árbol y la distancia de la carrera.')
-      : 'Los elige el teléfono que creó la carrera.';
-    const tot = R.marcador.izq + R.marcador.der;
-    $('#rcMarcador').hidden = !tot;
-    $('#rcMarcador').textContent = `Marcador: izquierdo ${R.marcador.izq} – ${R.marcador.der} derecho`;
+    $('#rcCfgNota').textContent = !puede ? 'Los elige el teléfono que creó la carrera.'
+      : R.yo.listo ? 'Para cambiarlo, toca "Ya no estoy listo".'
+        : puedeCambiar() ? 'Tú eliges el árbol y la distancia de la carrera.' : 'El otro carril ya está listo: para cambiarlo, que toque "Ya no estoy listo".';
+    // por persona, no por carril: entre carreras se puede cambiar de carril
+    $('#rcMarcador').hidden = !(R.marcador.yo + R.marcador.otro);
+    $('#rcMarcador').textContent = `Marcador: tú ${R.marcador.yo} – ${R.marcador.otro} rival`;
     // botones
-    const sensOk = usaSimulado() || A().sensoresActivos();
-    $('#rcSensores').hidden = sensOk;
-    $('#rcListo').hidden = !sensOk;
+    const gps = miGps(), sinSens = gps === 'apagado' || gps === 'sin_permiso';
+    const accApagado = A().ajustes.usar_acc === false;   // Ajustes → "Usar acelerómetro": ahí el permiso no es lo que falta
+    $('#rcSensores').hidden = !(sinSens || (gps === 'solo_gps' && !accApagado));
+    $('#rcSensores').textContent = sinSens ? 'Activar sensores' : 'Dar permiso de movimiento';
+    $('#rcListo').hidden = sinSens;
+    $('#rcListo').disabled = !GPS_SIRVE.has(gps) && !R.yo.listo;
     $('#rcListo').textContent = R.yo.listo ? 'Ya no estoy listo' : 'Listo: ya estamos alineados';
     $('#rcListo').classList.toggle('go', !R.yo.listo);
     $('#rcListoTxt').textContent = R.yo.listo
       ? (R.otro.listo ? 'Los dos listos: el árbol va a bajar.' : 'Esperando a que el otro carril toque Listo…')
+      : gps === 'buscando' ? 'Buscando la señal del GPS: sal a cielo abierto. En cuanto llegue podrás tocar Listo.'
       : 'Alinea los dos autos. Cuando los dos toquen Listo, el árbol prende pre-stage, luego stage y baja solo.';
-    $('#rcCambiar').hidden = !puede || R.yo.listo || R.otro.listo;
+    $('#rcCambiar').hidden = !puedeCambiar();
     // por la sala no hay que volver a emparejar: se reconecta sola y el otro puede volver a entrar con el código
     $('#rcReemparejar').hidden = R.simulado || !R.E || esSala() || R.E.estado === 'conectado' || R.E.estado === 'conectando';
     $('#rcSalaCod').hidden = !esSala();
     if (esSala()) $('#rcSalaCod').textContent = `Sala ${R.E.codigo}: si alguien se sale, vuelve a entrar con este código.`;
-    const msg = $('#rcMsg'), est = R.E ? R.E.estado : '', e = errSinc();
-    if (R.otro.app && R.otro.app !== A().version) aviso(msg, `El otro teléfono tiene la versión ${R.otro.app} y este la ${A().version}. Abran la app con internet para que los dos se actualicen.`, true);
-    else if (esSala() && est === 'esperando') aviso(msg, R.otro.seFue ? `El otro teléfono salió. Puede volver a entrar con el código ${R.E.codigo}.` : 'El otro teléfono no está en la sala (sin señal o fuera de la app). En cuanto vuelva, se conecta solo.', true);
-    else if (esSala() && est === 'desconectado') aviso(msg, 'Este teléfono perdió la señal: reintentando conectar con la sala…', true);
-    else if (esSala() && est === 'fallo') aviso(msg, (R.E.motivo || 'Se cerró la sala.') + ' Toquen "Salir" y creen otra sala.', true);
-    else if (R.E && est !== 'conectado' && !R.simulado) aviso(msg, 'Se perdió la conexión con el otro teléfono. Si no vuelve sola, toca "Volver a emparejar".', true);
-    else if (!R.simulado && isFin(e) && e > (esSala() ? 100 : 30)) aviso(msg, esSala()
+    // Qué hay que saber ahora: por qué se canceló la salida (antes se borraba al segundo, con el siguiente aviso del reloj)
+    // y, si hay, el problema de la conexión.
+    const est = R.E ? R.E.estado : '', e = errSinc();
+    const di = (txt, err) => aviso($('#rcMsg'), [R.motivo, txt].filter(Boolean).join(' '), err || !!R.motivo);
+    if (gps === 'sin_permiso') di('Este teléfono no tiene permiso de ubicación. Actívalo para Drag Tree en los ajustes del teléfono o del navegador y toca "Activar sensores".', true);
+    else if (R.otro.app && R.otro.app !== A().version) di(`El otro teléfono tiene la versión ${R.otro.app} y este la ${A().version}. Abran la app con internet para que los dos se actualicen.`, true);
+    else if (esSala() && est === 'esperando') di(R.otro.seFue ? `El otro teléfono salió. Puede volver a entrar con el código ${R.E.codigo}.` : 'El otro teléfono no está en la sala (sin señal o fuera de la app). En cuanto vuelva, se conecta solo.', true);
+    else if (esSala() && est === 'desconectado') di('Este teléfono perdió la señal: reintentando conectar con la sala…', true);
+    else if (esSala() && est === 'fallo') di((R.E.motivo || 'Se cerró la sala.') + ' Toquen "Salir" y creen otra sala.', true);
+    else if (R.E && est !== 'conectado' && !R.simulado) di('Se perdió la conexión con el otro teléfono. Si no vuelve sola, toca "Volver a emparejar".', true);
+    else if (gps === 'solo_gps') di('Este teléfono mide sin acelerómetro: tu reacción puede salir 0.3 s mal. ' + (accApagado ? 'Préndelo en Ajustes.'
+      : 'Toca "Dar permiso de movimiento"; si no sale la pregunta, cierra la app y ábrela otra vez.'), true);
+    else if (!R.simulado && isFin(e) && e > (esSala() ? 100 : 30)) di(esSala()
       ? `La señal está lenta: las verdes pueden prender hasta ${Math.round(e)} ms una de otra. La boleta sale justa igual (cada quien contra su verde).`
       : 'La conexión está lenta: las dos verdes pueden no salir parejas. Acerquen los teléfonos.', false);
-    else aviso(msg, '');
+    else di('');
   }
+  // el árbol, la distancia y los carriles se cambian solo si ninguno ha tocado Listo
+  const puedeCambiar = () => esAnfitrion() && !R.yo.listo && !R.otro.listo;
   function cambiarCfg(clave, valor) {
-    if (!esAnfitrion() || R.yo.listo) return;
+    if (!puedeCambiar()) return;
     R.cfg[clave] = valor;
     LS.set('dragtrim.carrera.cfg', R.cfg);
     enviarConfig(); pintarSala();
   }
   function alListo() {
     if (R.fase !== 'sala') return;
-    if (R.yo.listo) {
-      R.yo.listo = false;
-      if (A().fase() === 'espera') A().salir();
-      enviarEstado(); pintarSala();
-      return;
-    }
-    if (!usaSimulado() && !A().sensoresActivos()) return;
-    R.yo.listo = true;
+    if (R.yo.listo) { quitarListo(''); return; }
+    if (!GPS_SIRVE.has(miGps())) { pintarSala(); return; }
+    relojAlDia();
+    R.yo.listo = true; R.motivo = '';
     // la medición de siempre queda armada desde aquí: el arranque se detecta solo
-    A().armarCarrera({ dist: R.cfg.dist, simulado: usaSimulado(), alTerminar, mostrar, alCancelar });
+    A().armarCarrera({ dist: R.cfg.dist, simulado: usaSimulado(), alArrancar, alTerminar, mostrar, alCancelar });
     mostrarOverlay(true);
     enviarEstado(); pintarSala();
     revisarSalida();
   }
+  // Deja de estar listo: por su botón, o solo (cambió la carrera, se salió de la app, arrancó antes de tiempo)
+  function quitarListo(motivo) {
+    R.yo.listo = false; R.motivo = motivo;
+    if (A().fase() === 'espera') A().salir();
+    mostrarOverlay(true);
+    enviarEstado(); pintarSala();
+  }
+  // El arranque se detectó con la sala en pantalla (todavía no hay salida): no es de esta carrera. Se mide como una corrida
+  // normal y queda en el Historial. Antes salía una boleta con la reacción vacía y al rival le llegaba como resultado.
+  function alArrancar() {
+    if (R.fase === 'sala') quitarListo('Arrancaste antes de la salida: no cuenta para la carrera. Alinéate y vuelve a tocar Listo.');
+  }
 
   // ---------------------------------------------------------------- salida: pre-stage, stage y árbol
   function revisarSalida() {
-    if (!esAnfitrion() || R.fase !== 'sala') return;
+    if (!esAnfitrion() || R.fase !== 'sala' || document.visibilityState !== 'visible') return;
     if (!R.yo.listo || !R.otro.listo || !R.otro.sinc) return;
     if (!R.simulado && (!R.E || R.E.estado !== 'conectado')) return;
+    relojAlDia();
     if (esSala() && !(R.E.reloj && R.E.reloj.listo)) return;   // por la sala, los dos relojes van contra el de ella
-    R.ronda++; R.resYo = null; R.resOtro = null; R.runYo = null; R.okSalida = false;
+    R.ronda++; R.resYo = null; R.resOtro = null; R.resMandado = false; R.runYo = null; R.okSalida = false;
     // el programa va en el reloj de referencia (hora de la sala, o la de este teléfono por Wi-Fi) y cada uno lo pasa al suyo
     const prog = N.programa({ arbol: R.cfg.arbol, t0: aRef(performance.now()) + (esSala() ? ANTICIPO_SALA_MS : ANTICIPO_MS), azar: Math.random() });
     enviar({ tipo: 'salida', ronda: R.ronda, prog, arbol: R.cfg.arbol, dist: R.cfg.dist });
@@ -497,24 +623,30 @@
     programar(local);
     // si el otro no confirma antes del pre-stage, no baja el árbol en ninguno (nadie corre solo)
     if (!R.simulado) despues(Math.max(0, local.tPre - 300 - performance.now()), () => {
-      if (!R.okSalida && R.fase === 'arbol') { enviar({ tipo: 'cancelar', ronda: R.ronda, motivo: 'El otro teléfono no respondió a tiempo.' }); cancelarRonda('El otro teléfono no respondió a tiempo. Vuelvan a tocar Listo.', false); }
+      if (!R.okSalida && R.fase === 'arbol') cancelarRonda('El otro teléfono no respondió a tiempo. Vuelvan a tocar Listo.', 'Este teléfono no respondió a tiempo. Vuelvan a tocar Listo.');
     });
   }
   function recibirSalida(m) {
     if (R.fase !== 'sala' || !R.yo.listo) { enviar({ tipo: 'cancelar', ronda: m.ronda, motivo: 'El otro carril no estaba listo.' }); return; }
-    R.ronda = m.ronda; R.resYo = null; R.resOtro = null; R.runYo = null;
+    R.ronda = m.ronda; R.resYo = null; R.resOtro = null; R.resMandado = false; R.runYo = null;
+    if (isFin(m.dist) && m.dist !== R.cfg.dist) { cancelarRonda('La distancia cambió. Revísala y vuelvan a tocar Listo.', 'El otro teléfono tenía otra distancia. Vuelvan a tocar Listo.'); return; }
     if (m.arbol === 'pro' || m.arbol === 'full') R.cfg.arbol = m.arbol;
+    relojAlDia();
     // del reloj de referencia (el del anfitrión, o la hora de la sala) al de este teléfono
     const prog = N.moverPrograma(m.prog, deRef(m.prog.tPre) - m.prog.tPre);
-    if (!isFin(prog.tPre)) { enviar({ tipo: 'cancelar', ronda: m.ronda, motivo: 'El otro teléfono aún no sincroniza su reloj.' }); cancelarRonda('Tu reloj aún no se sincroniza. Vuelvan a tocar Listo en unos segundos.', false); return; }
-    if (prog.tPre < performance.now() + 60) { enviar({ tipo: 'cancelar', ronda: m.ronda, motivo: 'La salida llegó tarde al otro teléfono.' }); cancelarRonda('La salida llegó tarde. Vuelvan a tocar Listo.', false); return; }
+    if (!isFin(prog.tPre) || !R.E.reloj.listo) { cancelarRonda('Tu reloj aún no se sincroniza. Vuelvan a tocar Listo en unos segundos.', 'El otro teléfono aún no sincroniza su reloj. Vuelvan a tocar Listo en unos segundos.'); return; }
+    if (prog.tPre < performance.now() + 60) { cancelarRonda('La salida llegó tarde. Vuelvan a tocar Listo.', 'La salida llegó tarde al otro teléfono. Vuelvan a tocar Listo.'); return; }
     enviar({ tipo: 'salida_ok', ronda: m.ronda });
     programar(prog);
   }
   function programar(prog) {
     limpiarTimers();
-    R.prog = prog; R.tVerde = NaN; R.tUltAmbar = NaN;
+    R.prog = prog; R.tVerde = NaN; R.tUltAmbar = NaN; R.motivo = '';
+    const rel = R.E && R.E.reloj;
+    R.salida = { ronda: R.ronda, carril: miCarril(), arbol: prog.arbol, dist: R.cfg.dist,
+      sincronia: rel && rel.listo ? { offset_ms: rel.offset_ms, error_ms: errSinc(), rtt_ms: rel.rtt_ms } : null };
     R.fase = 'arbol';
+    recordarSala();
     R.tOtro = performance.now();   // acaba de oírlo: el anfitrión su "Listo", el invitado la salida
     R.yo.listo = false; R.otro.listo = false;   // cada salida usa los dos "Listo": para la siguiente se vuelven a tocar
     R.autoSim = usaSimulado();
@@ -543,9 +675,16 @@
   function revisarOtro() {
     if (R.fase !== 'arbol' || R.simulado || !R.otro.late) return;
     if (performance.now() - R.tOtro <= SILENCIO_MS) return;
-    enviar({ tipo: 'cancelar', ronda: R.ronda, motivo: 'Se perdió la señal entre los dos teléfonos antes del árbol.' });
-    cancelarRonda('Se perdió la señal con el otro teléfono antes del árbol: no bajó en ninguno. Vuelvan a tocar Listo.', false);
+    const m = 'Se perdió la señal entre los dos teléfonos antes del árbol: no bajó en ninguno. Vuelvan a tocar Listo.';
+    cancelarRonda(m, m);
   }
+  // La app dejó de verse (otra app, pantalla apagada): ahí el árbol no se pinta y el GPS se detiene. En la sala se quita el
+  // "Listo"; durante la cuenta no baja en ninguno (antes el otro teléfono salía solo). Ya corriendo no se toca nada.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { if (R.fase === 'sala') pintarSala(); return; }
+    if (R.fase === 'sala' && R.yo.listo) quitarListo('Saliste de la app. Vuelve a tocar Listo cuando estés alineado.');
+    else if (R.fase === 'arbol' && !isFin(R.tVerde)) cancelarRonda('Saliste de la app antes del árbol: no bajó en ninguno. Vuelvan a tocar Listo.', 'En el otro teléfono se cerró o se tapó la app antes del árbol: no bajó en ninguno. Vuelvan a tocar Listo.');
+  });
   function luz(id, on) { const e = document.getElementById(id); if (e) e.classList.toggle('on', !!on); }
   function dibujar(ts) {
     if (R.fase !== 'arbol' || !R.prog) return;
@@ -573,9 +712,13 @@
     if (R.fase !== 'arbol' && R.fase !== 'corriendo') return;
     if (A().fase() !== 'espera') return;   // ya arrancó (o ya terminó)
     R.resYo = { ok: false, motivo: 'No salió' };
-    enviar({ tipo: 'resultado', ronda: R.ronda, res: R.resYo });
     A().salir();
+    sinCorrida();
+  }
+  // Este carril terminó sin corrida (no salió o la canceló): su resultado y la boleta
+  function sinCorrida() {
     R.fase = 'boleta';
+    enviarResultado(); contar(); recordarSala();
     pantallaBoleta(null);
   }
   // "Cancelar" en la pantalla de la medición: antes de la verde se cancela la salida de los dos; ya corriendo, solo este
@@ -584,45 +727,47 @@
     if (R.fase === 'corriendo' || (R.fase === 'arbol' && isFin(R.tVerde))) {
       limpiarTimers(); mostrarOverlay(false);
       R.resYo = { ok: false, motivo: 'Canceló la corrida' };
-      enviar({ tipo: 'resultado', ronda: R.ronda, res: R.resYo });
-      R.fase = 'boleta';
-      pantallaBoleta(null);
-    } else cancelarRonda('Cancelaste la salida.', true);
+      sinCorrida();
+    } else if (R.fase === 'arbol' || R.fase === 'sala') cancelarRonda('Cancelaste la salida.', CANCELO);
   }
-  function cancelarRonda(motivo, avisar) {
-    if (avisar) enviar({ tipo: 'cancelar', ronda: R.ronda, motivo: 'El otro carril canceló la salida.' });
+  // Se cancela la salida (antes de la verde): motivo = lo que se lee aquí; alOtro = lo que se le manda decir al otro
+  function cancelarRonda(motivo, alOtro) {
+    if (alOtro) enviar({ tipo: 'cancelar', ronda: R.ronda, motivo: alOtro });
     limpiarTimers();
     for (const c of ['izq', 'der']) for (const s of ['pre1', 'pre2', 'stg1', 'stg2', 'a0', 'a1', 'a2', 'g', 'r']) luz(`rc_${c}_${s}`, false);
     R.yo.listo = false; R.otro.listo = false;
     if (A().fase() !== 'idle') A().salir();
     if (!R.E) { terminar(); return; }
+    R.motivo = motivo;
     entrarSala();
-    aviso($('#rcMsg'), motivo, true);
     enviarEstado();
   }
 
   // ---------------------------------------------------------------- resultados
   function alTerminar(run, Rp) {
-    R.resYo = N.resultadoPropio({ R: Rp, tVerde: R.tVerde, tUltimoAmbar: R.tUltAmbar, ajusteMs: 0, arbol: R.cfg.arbol, dist: R.cfg.dist });
+    if (R.fase !== 'arbol' && R.fase !== 'corriendo') return;   // un arrancón sin salida (alArrancar): corrida normal
+    // si la verde no alcanzó a pintarse (el teléfono se trabó en ese momento), cuenta la hora programada
+    R.resYo = N.resultadoPropio({ R: Rp, tVerde: isFin(R.tVerde) ? R.tVerde : R.prog.tVerde, tUltimoAmbar: R.tUltAmbar, ajusteMs: 0, arbol: R.salida.arbol, dist: R.salida.dist });
     R.runYo = run;
     run.race = datosRace();
-    enviar({ tipo: 'resultado', ronda: R.ronda, res: R.resYo });
+    enviarResultado(); recordarSala();
   }
+  // Con qué se corrió sale de R.salida, no de la sala: al llegar tarde el resultado del otro, en la sala ya se pudo cambiar
+  // de carril, de árbol o de distancia
   function datosRace() {
-    const rel = R.E && R.E.reloj, sala = esSala();
+    const sala = esSala(), s = R.salida || { carril: miCarril(), arbol: R.cfg.arbol, dist: R.cfg.dist, sincronia: null };
     const rc = {
-      v: 1, id: R.id || null, ronda: R.ronda, rol: R.rol, carril: miCarril(), arbol: R.cfg.arbol, dist: R.cfg.dist,
+      v: 1, id: R.id || null, ronda: R.ronda, rol: R.rol, carril: s.carril, arbol: s.arbol, dist: s.dist,
       simulado: R.simulado, auto_simulado: R.autoSim, prog: R.prog, t_verde: R.tVerde, t_ultimo_ambar: R.tUltAmbar,
       conexion: R.simulado ? 'simulada' : (sala ? 'internet' : 'wifi'), sala: sala ? R.E.codigo : null,
       // por la sala: offset y rtt de este teléfono contra ella; error = la cota de los dos juntos
-      sincronia: rel && rel.listo ? { offset_ms: rel.offset_ms, error_ms: errSinc(), rtt_ms: rel.rtt_ms } : null,
+      sincronia: s.sincronia,
       propio: R.resYo, rival: R.resOtro, app_rival: R.otro.app, anulada: R.anulada === R.ronda,
     };
     rc.ganador = rc.propio && rc.rival && !rc.anulada ? N.ganador(...lados(rc)) : null;
     return rc;
   }
   const lados = (rc) => (rc.carril === 'izq' ? [rc.propio, rc.rival] : [rc.rival, rc.propio]);
-  function reenviarResultado() { if (R.resYo && R.ronda) enviar({ tipo: 'resultado', ronda: R.ronda, res: R.resYo }); }
   async function alResultadoOtro() {
     if (R.runYo) {
       R.runYo.race = datosRace();
@@ -631,16 +776,21 @@
     contar();
     if (R.fase === 'boleta') pantallaBoleta(R.runYo);
     else if (R.fase === 'sala') pintarSala();
+    else if (viendoMia()) {   // viendo los detalles: se completa la boleta de arriba sin mover la pantalla
+      const s = $('#vResultado .rc-slip'), g = $('#vResultado .rc-ganador');
+      if (s && g) { g.remove(); s.outerHTML = htmlBoleta(R.runYo); }
+    }
   }
   function contar() {
     if (!R.resYo || !R.resOtro || R.contadas.has(R.ronda) || R.anulada === R.ronda) return;
-    const [izq, der] = miCarril() === 'izq' ? [R.resYo, R.resOtro] : [R.resOtro, R.resYo];
-    const g = N.ganador(izq, der);
-    if (g && g.ganador) R.marcador[g.ganador]++;
+    const g = N.ganador(R.resYo, R.resOtro);   // aquí 'izq' soy yo y 'der' el rival
+    if (g && g.ganador) R.marcador[g.ganador === 'izq' ? 'yo' : 'otro']++;
     R.contadas.add(R.ronda);
+    recordarSala();
   }
   // La app terminó de medir: en vez del resultado de siempre, la boleta de la carrera
   function mostrar(run) {
+    if (!run.race) { A().salir(); entrarSala(); return; }   // arrancón sin salida: ya quedó en el Historial; de vuelta a la sala
     limpiarTimers(); mostrarOverlay(false);
     R.fase = 'boleta';
     contar();
@@ -656,8 +806,25 @@
       </div></div>`);
     const on = (id, fn) => { const b = v.querySelector('#' + id); if (b) b.onclick = fn; };
     on('rcOtra', volver);
-    on('rcVerMia', () => { if (run) { R.fase = 'detalle'; A().mostrarResultado(run, false); } });
-    on('rcSalirRes', terminar);
+    // los detalles se ven con las pestañas de la app: la medición se cierra antes, si no "Armar medición" seguía siendo de la
+    // carrera (su distancia, y al terminar le mandaba al rival otro resultado) y Medir se quedaba sin leer el GPS
+    on('rcVerMia', () => { if (run) { A().salir(); R.fase = 'detalle'; A().mostrarResultado(run, false); } });
+    on('rcSalirRes', salirDeBoleta);
+  }
+
+  // La boleta que espera al otro carril dice por qué no llega (la señal de este teléfono, la del otro, o que ya se fue)
+  function txtEspera(rc) {
+    if (!R.E || rc.id !== (R.id || null) || rc.ronda !== R.ronda) return 'No llegó el resultado del otro carril.';   // del Historial
+    const est = R.E.estado;
+    if (R.otro.seFue) return 'El otro teléfono salió de la carrera antes de mandar su resultado.';
+    if (est === 'esperando') return 'El otro teléfono está sin señal o fuera de la app: su resultado llega en cuanto vuelva.';
+    if (est !== 'conectado') return 'Este teléfono está sin señal: el resultado del otro carril llega en cuanto vuelva.';
+    return 'Esperando el resultado del otro carril…';
+  }
+  const viendoMia = () => R.fase === 'detalle' && !!R.runYo && A().corridaEnPantalla() === R.runYo.id;
+  function pintarEspera() {
+    const p = (R.fase === 'boleta' || viendoMia()) && $('#vResultado .rc-ganador.espera');
+    if (p) p.textContent = txtEspera(R.runYo && R.runYo.race ? R.runYo.race : datosRace());
   }
 
   // ---------------------------------------------------------------- boleta de los dos carriles
@@ -673,8 +840,8 @@
     const fecha = run && run.fecha ? new Date(run.fecha) : new Date();
     const hora = fecha.toLocaleString('es-MX', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
     const espera = (!izq || !der) && !rc.anulada;
-    const txt = rc.anulada ? 'Se perdió la señal en el momento de la salida y en el otro teléfono no bajó el árbol: esta carrera no cuenta.'
-      : g ? g.texto : (espera ? 'Esperando el resultado del otro carril…' : '');
+    const txt = rc.anulada ? 'En el otro teléfono no bajó el árbol (se canceló o se perdió la señal en ese momento): esta carrera no cuenta.'
+      : g ? g.texto : (espera ? txtEspera(rc) : '');
     const win = (c) => (g && g.ganador === c ? '<b class="rc-win">WIN</b>' : '');
     return `<div class="slip rc-slip">
         <header><b>DRAG&nbsp;TREE · RACE&nbsp;1&nbsp;VS&nbsp;1</b><span>${esc(hora)} &nbsp; ${rc.arbol === 'full' ? 'FULL&nbsp;.500' : 'PRO&nbsp;.400'} &nbsp; ${rc.dist < 300 ? '1/8&nbsp;MI' : '1/4&nbsp;MI'}</span></header>
@@ -739,25 +906,26 @@
   }
   // El rival simulado corre en el reloj de su sesión simulada; su resultado llega cuando "pasa la meta"
   function correrRival(prog) {
-    const ronda = R.ronda;
+    const ronda = R.ronda, E = R.E, dist = R.cfg.dist;
     setTimeout(() => {
       const C = window.DragCore;
       const sim = C.simularSesion({ gps_hz: 1, lag_gps: 0.3, acc_hz: 60, seed: Math.floor(Math.random() * 1e6) });
       const rt = window.__rivalRT !== undefined ? window.__rivalRT : azarRT();
       const S = A().ajustes;
       let Rp;
-      try { Rp = C.procesar(sim.gps, sim.acc, { distancia_final: R.cfg.dist, rollout_ft: S.rollout_ft, usar_acc: true, t_inicio_busqueda: sim.verdad.t_arranque - 1.5 }); }
+      try { Rp = C.procesar(sim.gps, sim.acc, { distancia_final: dist, rollout_ft: S.rollout_ft, usar_acc: true, t_inicio_busqueda: sim.verdad.t_arranque - 1.5 }); }
       catch (e) { Rp = { ok: false, mensaje: 'Error del rival simulado' }; }
       const tVerdeSim = (sim.verdad.t_ro_abs - rt) * 1000;
-      const res = N.resultadoPropio({ R: Rp, tVerde: tVerdeSim, tUltimoAmbar: tVerdeSim - (prog.arbol === 'full' ? 500 : 400), ajusteMs: 0, arbol: prog.arbol, dist: R.cfg.dist });
+      const res = N.resultadoPropio({ R: Rp, tVerde: tVerdeSim, tUltimoAmbar: tVerdeSim - (prog.arbol === 'full' ? 500 : 400), ajusteMs: 0, arbol: prog.arbol, dist });
       const llega = prog.tVerde + 1000 * (Math.max(0, rt) + (isFin(res.et) ? res.et : 8)) + 1500;
-      setTimeout(() => { if (R.ronda === ronda && R.simulado && R.E) alMensaje({ tipo: 'resultado', ronda, res }); }, Math.max(0, llega - performance.now()));
+      setTimeout(() => { if (R.ronda === ronda && R.E === E) alMensaje({ tipo: 'resultado', ronda, res }); }, Math.max(0, llega - performance.now()));
     }, 50);
   }
 
   // ---------------------------------------------------------------- controles
   $('#atRace').addEventListener('click', abrir);
   $('#rcSalir').onclick = botonSalir;
+  $('#rcVolverSala').onclick = volverASala;
   $('#rcCrearSala').onclick = crearSala;
   $('#rcUnirSala').onclick = unirSala;
   $('#rcEntrar').onclick = entrarConCodigo;

@@ -494,6 +494,7 @@
       on, off, oferta, responder, aceptar, enviar, cerrar, info, diagnostico,
       aLocal: (tOtro) => est.aLocal(tOtro),
       aOtro: (tLocal) => est.aOtro(tLocal),
+      revisarReloj,   // carrera.js lo pide justo antes de usar la hora
       _: { get pc() { return pc; }, get ctl() { return ctl; }, get rel() { return rel; }, est },   // para pruebas
     };
 
@@ -703,14 +704,17 @@
     function mandarReloj(s) { try { if (abierto(rel) && rel.bufferedAmount < 4096) { rel.send(s); return true; } } catch (e) { /* canal ocupado */ } return false; }
     function rapido() { tRapido = ahora(); clearTimeout(timerPing); timerPing = 0; revisarPings(); }
     function revisarPings() { if (!timerPing && !terminado) tickPing(); }
+    // ¿se detuvo mi reloj? (el teléfono se durmió): Date.now() siguió y performance.now() no
+    function revisarReloj() {
+      const t = ahora(), dw = Date.now() - t;
+      if (isFin(ultimoDw) && Math.abs(dw - ultimoDw) > 100) { ultimoDw = dw; est.reiniciar(); pendientes.clear(); tRapido = t; actualizarReloj(t, true); }
+      ultimoDw = dw;
+    }
     function tickPing() {
       timerPing = 0;
       if (terminado || E.estado !== 'conectado' || !abierto(rel)) return;
+      revisarReloj();
       const t = ahora();
-      // ¿se detuvo mi reloj? (el teléfono se durmió): Date.now() siguió y performance.now() no
-      const dw = Date.now() - t;
-      if (isFin(ultimoDw) && Math.abs(dw - ultimoDw) > 100) { est.reiniciar(); tRapido = t; actualizarReloj(t, true); }
-      ultimoDw = dw;
       const t1 = redondear(t);
       if (mandarReloj(JSON.stringify({ p: t1 }))) pendientes.set(t1, 1);
       for (const k of pendientes.keys()) if (t - k > 3000) pendientes.delete(k);

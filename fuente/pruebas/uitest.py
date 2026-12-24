@@ -33,6 +33,8 @@ MOCK = r"""
     clearWatch() {}, getCurrentPosition() {},
   };
   Object.defineProperty(navigator, 'geolocation', { get: () => geo });
+  // Chrome (2026) también pregunta por el movimiento, como iPhone; sin darlo, esta prueba medía "Solo GPS"
+  DeviceMotionEvent.requestPermission = async () => 'granted';
 })();
 """
 async def main(mode):
@@ -80,6 +82,7 @@ async def main(mode):
               hitos: r.hitos && r.hitos.map(h => +h.t.toFixed(3)), verdad: m && m.sim ? m.sim.verdad.t_hitos.map(x => +x.toFixed(3)) : null, t_rollout: r.t_rollout,
               avisos: r.avisos, ign: r.calidad && r.calidad.mov_ignorados, accHz: r.calidad && r.calidad.acc_hz, nacc: r.raw.acc.t.length }; }""")
         print(json.dumps(info, indent=1))
+        if mode == 'real' and 'aceler' not in (info['metodo'] or ''): errs.append('midió sin el acelerómetro: ' + str(info['metodo']))
         # historial
         await pg.click('#rSalir')
         await pg.click('.tabs button[data-view="vHistorial"]')
@@ -107,4 +110,5 @@ async def main(mode):
         await b.close()
     srv.terminate()
     print('ERRORES:', errs if errs else 'ninguno')
+    if errs: sys.exit(1)
 asyncio.run(main(sys.argv[1]))

@@ -47,6 +47,10 @@ const cerrada = N.ganador(r(0.10, 8.00), r(0.10, 8.05));
 ok(cerrada.ganador === 'izq' && cerrada.dudosa && /cerrada/i.test(cerrada.texto) && cerca(cerrada.margen, 0.05, 1e-9), `ganador: diferencia de 0.05 s = "muy cerrada" ("${cerrada.texto}")`);
 const clara = N.ganador(r(0.10, 8.00), r(0.10, 8.30));
 ok(!clara.dudosa && /0\.300/.test(clara.texto), `ganador: margen claro con 3 decimales ("${clara.texto}")`);
+const apenas = N.ganador(r(-0.006, 8.0), r(0.30, 9.0)), segura = N.ganador(r(-0.08, 8.0), r(0.30, 9.0));
+ok(apenas.ganador === 'der' && apenas.dudosa && /6 milésimas/.test(apenas.texto) && segura.ganador === 'der' && !segura.dudosa, `ganador: una roja por casi nada se avisa ("${apenas.texto}")`);
+const gps = N.ganador(r(0.10, 8.0, { metodo: 'Solo GPS' }), r(0.10, 8.2, { metodo: 'GPS + acelerómetro' }));
+ok(gps.ganador === 'izq' && gps.dudosa && /sin acelerómetro/.test(gps.texto), `ganador: un teléfono sin acelerómetro = con reserva ("${gps.texto}")`);
 
 // ---- filas de la boleta
 const conHitos = (rt, f) => r(rt, f * 8, { hitos: [['60 ft', 1.6], ['330 ft', 4.5], ['1/8 mi', 7.0], ['1000 ft', 9.0], ['1/4 mi', 11.0]].map(([n, t]) => ({ n, t: t * f, v: 100 * f })) });
@@ -54,6 +58,9 @@ const f14 = N.filasTicket(conHitos(0.1, 1), conHitos(0.2, 1.1), { dist: 402.336,
 ok(f14.map((x) => x.etiqueta).join('|') === "R/T|60'|330'|1/8|KM/H|1000'|1/4|KM/H" && f14[0].izq === '0.500', `boleta 1/4: ${f14.map((x) => x.etiqueta).join(' ')}; R/T boleta ${f14[0].izq}`);
 const f18 = N.filasTicket(conHitos(-0.02, 1), null, { dist: 201.168, formato: 'verde', unidad: 'mph' });
 ok(f18.length === 5 && /ROJA/.test(f18[0].izq) && /-0\.020/.test(f18[0].izq) && f18[0].der === '—' && f18[4].etiqueta === 'MPH', `boleta 1/8 desde la verde, roja y carril vacío: ${f18[0].izq} / ${f18[0].der}`);
+const vacia = JSON.parse(JSON.stringify(conHitos(NaN, 1)));   // como llega del otro teléfono: NaN se vuelve null
+const fv = N.filasTicket(vacia, conHitos(0.2, 1.1), { dist: 402.336, formato: 'boleta', unidad: 'kmh' });
+ok(fv.length === 8 && fv[0].izq === '—' && fv[6].izq === '11.000' && fv[0].der === '0.600', `boleta con una reacción vacía: raya en R/T y lo demás completo (${fv[0].izq} · ${fv[6].izq})`);
 
 // ---- de punta a punta: sesiones simuladas, verde puesta para una reacción conocida
 const errores = [], malas = [];

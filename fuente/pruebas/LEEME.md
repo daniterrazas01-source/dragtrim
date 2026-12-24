@@ -23,12 +23,14 @@ python3 deslizar_test.py # deslizar el dedo entre pestañas (toques reales por C
 python3 carga_test.py    # pantalla de carga: logo + "By" Rooster Racing, 2 s, se desvanece, sin "beta" (con ?carga)
 python3 barra_test.py    # Android: color de la franja de la hora/cámara (theme-color) por fondo, velo, tema, corrida, Práctica, carga; pantallas de Samsung
 python3 caratulas_test.py   # Ajustes General/Apariencia y las carátulas Original, 2026 y Tablero (cambio, se guarda, Medir, aguja, fondo)
+python3 resistencia_test.py [dist]   # lo que pasa en la pista: señal que no carga, permiso negado, regresar a la app, teléfono dormido, sin espacio, toque interrumpido (~25 s)
 python3 atajos_test.py   # Medir: Corrida simulada / Race 1 vs 1 / Antes de la pista como semáforo (3 cuadros a la izquierda); abren su explicación a la derecha, una a la vez
 python3 horizontal_test.py  # teléfono acostado (iPhone, S24 Ultra, chico): riel, Medir, midiendo, resultado, Race 1 vs 1, Práctica, carga; vertical igual
 python3 acostado_test.py    # fondos acostados: el de lado con stickers del tamaño de pie, Práctica, "No girar" y de pie con el vertical, Android, precarga
 node carrera_nucleo_test.js; node qr_test.js; node enlace_test.js; node sala_nucleo_test.mjs   # Race 1 vs 1 sin navegador
 python3 carrera_test.py  # Race 1 vs 1: rival simulado, roja, dos teléfonos por WebRTC (códigos en texto) y QR con la cámara
 python3 sala_test.py     # Race 1 vs 1 por la sala en internet (sala_local.mjs): crear, unirse, carrera, errores, sin señal
+python3 dos_telefonos_test.py [A F …]   # Race 1 vs 1 a fondo: 19 escenarios con dos teléfonos, varios con GPS y acelerómetro por las APIs del navegador (~3 min; solo algunos con sus letras)
 python3 sincronia_test.py [rondas] [cortes]   # Race 1 vs 1 con señal mala (red_mala.mjs): qué tan juntas salen las verdes y que nunca baje en uno solo (~11 min)
 python3 enlace_test.py; python3 qr_camara_test.py   # enlace WebRTC entre dos páginas; leer QR con cámara falsa
 python3 mcheck.py ../matlab/*.m   # revisión estructural de MATLAB (para comparar números: octave/igual.sh)

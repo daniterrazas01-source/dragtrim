@@ -18,14 +18,14 @@ publicar, todos:
 bash .claude/skills/dragtree-publicar/scripts/probar_todo.sh algoritmo calc matlab ui practica instalar carrera
 ```
 
-Tarda unos 20 min, más que el límite de un comando normal: en segundo plano o un grupo a la vez.
+Tarda unos 8 min (corre varias a la vez), casi el límite de un comando normal: en segundo plano o un grupo a la vez.
 
 | Cambiaste… | Grupos |
 |---|---|
 | `dragcore.js`, `drag_*.m` | `algoritmo matlab ui`, y `bash fuente/pruebas/octave/igual.sh` (app contra MATLAB) |
 | `practica.js`, fondos, brillo | `practica ui` |
 | `rooster.js`, `calculadora.js` | `calc` |
-| `carrera*.js`, `sala.js`, `enlace.js`, `qr.js`, `fuente/sala/` | `carrera` |
+| `carrera*.js`, `sala.js`, `enlace.js`, `qr.js`, `fuente/sala/` | `carrera`; si tocaste el reloj o la salida, también `python3 fuente/pruebas/sincronia_test.py 3` (señal mala, ~8 min) |
 | `app.js`, `style.css`, `index.template.html` | `ui practica instalar` |
 | Solo textos, notas o skills | `rapido` (sin navegador) |
 
@@ -34,12 +34,14 @@ Tarda unos 20 min, más que el límite de un comando normal: en segundo plano o 
 - El algoritmo se compara contra `.claude/skills/dragtree-medicion/references/referencia-pruebas.md`.
 - Las pruebas no ven lo feo: mira las capturas (`fuente/pruebas/capturas/*.png`) de las pantallas que cambiaste, de día y de
   noche, por textos cortados y contraste sobre el fondo.
+- Una función nueva se prueba también cuando sale mal (permiso negado, sin señal, salirse de la app, dos veces seguidas): así
+  salieron las fallas del 24 dic que la batería normal no veía. `resistencia_test.py` y `dos_telefonos_test.py` son el modelo.
 
 ## Versión
 
 Va en dos lugares, con el mismo número:
-- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.5'`; se ve en Ajustes).
-- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.5'`; nombre de la caché del service worker: si no cambia, el teléfono no
+- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.6'`; se ve en Ajustes).
+- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.6'`; `build.py` no arma si no coinciden; nombre de la caché del service worker: si no cambia, el teléfono no
   se entera de la versión nueva).
 
 ## Publicar (cuando Daniel lo pide)

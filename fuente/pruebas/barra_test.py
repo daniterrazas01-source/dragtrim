@@ -11,7 +11,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(AQUI, '..', 'app', 'dist')
 SH = os.path.join(AQUI, 'capturas', '')
 os.makedirs(SH, exist_ok=True)
-PUERTO = 8787
+PUERTO = 8793
 UA = 'Mozilla/5.0 (Linux; Android 15; SM-S931B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36'
 # lo que deja Android a la app instalada (sin la franja de la hora ni la barra de abajo) y la franja de cada teléfono
 TELEFONOS = {'S25': (412, 859, 32), 'S22 Ultra': (384, 769, 30), 'chico': (360, 680, 28)}

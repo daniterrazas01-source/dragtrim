@@ -5,6 +5,8 @@ tres carátulas, de día y de noche, con y sin fondo. Los fondos tienen su nota:
 
 ## Práctica
 
+- Un toque que el teléfono interrumpe (notificación, llamada, gesto) no es salida ni luz roja: se repite (24 dic, 0.8.6).
+
 Simulador de árbol Pro .4 / Full .5, solo y 1 vs 1 en el
 mismo teléfono (multitáctil), salida "soltar" (transbrake) o "tocar", luz roja (incluye salir
 antes de que baje el árbol), reglas de pista en 1 vs 1 (roja pierde; dos rojas: pierde quien
@@ -66,6 +68,18 @@ Cada una lleva index.html con `env(safe-area-inset-*)` cambiado por esos px; par
 hoy solo se acerca **pantalla completa** (`display: fullscreen` o la API de pantalla completa + viewport-fit=cover: el
 fondo llega a la cámara y se toca, pero Android esconde la hora y la batería; sin probar en teléfono) o la **app nativa**
 (APK con Capacitor: ahí sí como iPhone). Daniel no ha elegido.
+
+## Medir: sensores y cancelar
+
+De la revisión del 24 dic (0.8.6); `resistencia_test.py` lo cuida.
+- Permiso de ubicación negado: se explica y "Activar sensores" regresa, para volver a intentar sin cerrar la app. Sin permiso de
+  movimiento se puede medir (solo GPS), y el botón se queda como "Dar permiso de movimiento".
+- Al regresar a la app, si en 5 s no llega GPS se pide otra vez (`revivirGps`; en iPhone a veces se queda muerto).
+- A media corrida, "Cancelar" pide un segundo toque ("Toca otra vez: se pierde esta corrida"); no es un `confirm()` porque
+  detiene la app mientras contestan y se perderían lecturas. Esperando el arranque sale con uno. Mientras calcula no hay botones.
+- Si el teléfono no tiene espacio, la corrida se queda en el Historial hasta cerrar la app y se pide exportarla.
+- La app abre con la copia guardada si la red no termina en 2.5 s (sw.js en build.py): con una rayita de señal se quedaba colgada.
+  Una página de error del servidor ya no reemplaza esa copia.
 
 ## Atajos de Medir
 
