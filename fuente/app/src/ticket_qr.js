@@ -1,7 +1,7 @@
 /* ticket_qr.js — La corrida completa en uno o varios QR, para pasarla con una foto y sin internet (window.DragTicket).
  *
- * Lleva lo que usa el cálculo (GPS y acelerómetro crudos, y los ajustes con que se midió) y los tiempos que dio la app, para
- * comprobar al leerla que salen los mismos. No lleva el giroscopio: el algoritmo no lo usa (sigue en el zip).
+ * Lleva lo que usa el cálculo (GPS, acelerómetro y giroscopio crudos, y los ajustes con que se midió) y los tiempos que dio la
+ * app, para comprobar al leerla que salen los mismos. De los sensores, solo desde unos segundos antes del arranque.
  *
  * Cómo se comprime: cada número se predice con los anteriores (mínimos cuadrados recursivos) y solo se guarda la diferencia,
  * con un codificador aritmético. Quien lee repite las mismas predicciones, así que el teléfono y la computadora tienen que
@@ -10,7 +10,7 @@
  */
 (function (root) {
   'use strict';
-  const FORMATO = 1;
+  const FORMATO = 2;
   const isFin = Number.isFinite;
   const BITS = 16, TOTAL = 65536;
 
@@ -177,15 +177,20 @@
 
   // ------------------------------------------------------------------ la corrida
   const cuant = (a, u) => a.map((x) => (isFin(x) ? Math.round(x * u) : null));
+  // Giroscopio: lo que cuenta es el ángulo, que es la suma. Lo que se redondea en una lectura se le pasa a la siguiente: así
+  // aguanta un redondeo grueso (ocupa la mitad) y el ángulo sale igual
+  const suma = (a) => { let e = 0; return a.map((x) => { const y = Math.max(-2500, Math.min(2500, x)) * UW + e, q = Math.round(y); e = y - q; return q; }); };
   const real = (q, u) => q.map((x) => (x === null ? NaN : x / u));
   // Android manda el acelerómetro redondeado a 0.1 m/s²; si viene más fino (iPhone) se guarda a 0.05, diez veces menos que lo que vibra
   function finura(acc) {
     for (const k of ['ax', 'ay', 'az']) for (const x of acc[k]) if (isFin(x) && Math.abs(x * 10 - Math.round(x * 10)) > 1e-4) return 20;
     return 10;
   }
-  const UT = 1000, ULL = 1e7, UV = 1000, UH = 100;   // tiempo a 1 ms, posición a 1 cm, velocidad a 1 mm/s, precisión a 1 cm
+  const ANTES = 5.7;               // s de los sensores antes de m.b (t_inicio_busqueda): el cálculo no usa nada de más atrás
+  const UW = 0.25, UT = 1000, ULL = 1e7, UV = 1000, UH = 100;   // tiempo a 1 ms, posición a 1 cm, velocidad a 1 mm/s, precisión a 1 cm, giroscopio a 4 °/s (ver suma)
 
-  function pasar(io, meta, gps, acc) {
+  // formato 1 (app 0.8.5 a 0.8.7): sin giroscopio. Formato 2: igual y al final el giroscopio
+  function pasar(io, meta, gps, acc, gyr, formato) {
     // texto con los ajustes y los resultados
     const txt = meta ? Array.from(new TextEncoder().encode(JSON.stringify(meta))) : null;
     const nt = numero(io, txt ? txt.length : 0), t = [];
@@ -199,16 +204,28 @@
     G.lon = real(serie(io, gps && cuant(gps.lon, ULL), ng, 2), ULL);
     G.v = real(serie(io, gps && cuant(gps.v, UV), ng, 1), UV);
     G.hacc = real(serie(io, gps && cuant(gps.hacc, UH), ng, 1), UH);
+    const de = isFin(m.b) ? m.b - ANTES : -Infinity;
     // acelerómetro (las lecturas con un vacío se quitan: el cálculo tampoco las usa)
     let A = null;
-    if (acc) { A = { t: [], ax: [], ay: [], az: [] }; for (let i = 0; i < acc.t.length; i++) if (isFin(acc.t[i]) && isFin(acc.ax[i]) && isFin(acc.ay[i]) && isFin(acc.az[i])) for (const k of Object.keys(A)) A[k].push(acc[k][i]); }
+    if (acc) { A = { t: [], ax: [], ay: [], az: [] }; for (let i = 0; i < acc.t.length; i++) if (acc.t[i] >= de && isFin(acc.ax[i]) && isFin(acc.ay[i]) && isFin(acc.az[i])) for (const k of Object.keys(A)) A[k].push(acc[k][i]); }
     const na = numero(io, A ? A.t.length : 0), u = io.parejo(A && finura(A) === 20 ? 1 : 0, 2) ? 20 : 10;
     const ta = real(serie(io, A && cuant(A.t, UT), na, 1), UT);
     const E = ejes(io, A && [cuant(A.ax, u), cuant(A.ay, u), cuant(A.az, u)], na);
-    return { meta: m, gps: G, acc: { t: ta, ax: real(E[0], u), ay: real(E[1], u), az: real(E[2], u) } };
+    const s = { meta: m, gps: G, acc: { t: ta, ax: real(E[0], u), ay: real(E[1], u), az: real(E[2], u) } };
+    if (formato < 2) return s;
+    // giroscopio, desde poco antes del arranque. Llega junto con el acelerómetro: si las horas son las mismas no se repiten
+    let W = null;
+    if (gyr) { W = { t: [], a: [], b: [], g: [] }; for (let i = 0; i < gyr.t.length; i++) if (gyr.t[i] >= de && isFin(gyr.a[i]) && isFin(gyr.b[i]) && isFin(gyr.g[i])) for (const k of Object.keys(W)) W[k].push(gyr[k][i]); }
+    const nw = numero(io, W ? W.t.length : 0); if (!nw) return s;
+    const qt = W && cuant(W.t, UT), qa = W && cuant(A ? A.t : [], UT), j = W ? qa.indexOf(qt[0]) : 0;
+    const juntas = io.parejo(W && j >= 0 && qt.every((x, i) => x === qa[j + i]) ? 1 : 0, 2);
+    let tw; if (juntas) { const i0 = numero(io, j); tw = ta.slice(i0, i0 + nw); } else tw = real(serie(io, qt, nw, 1), UT);
+    const V = ejes(io, W && [suma(W.a), suma(W.b), suma(W.g)], nw);
+    s.gyr = { t: tw, a: real(V[0], UW), b: real(V[1], UW), g: real(V[2], UW) };
+    return s;
   }
-  function comprimir(meta, gps, acc) { const io = Escritor(); pasar(io, meta, gps, acc); return io.terminar(); }
-  function descomprimir(bytes) { return pasar(Lector(bytes), null, null, null); }
+  function comprimir(meta, gps, acc, gyr) { const io = Escritor(); pasar(io, meta, gps, acc, gyr, FORMATO); return io.terminar(); }
+  function descomprimir(bytes, formato = FORMATO) { return pasar(Lector(bytes), null, null, null, null, formato); }
 
   // ------------------------------------------------------------------ de la corrida de la app a los bytes, y de regreso
   const r3 = (x) => (isFin(x) ? Math.round(x * 1000) / 1000 : null);
@@ -234,7 +251,8 @@
     if (run.race) { const q = Object.assign({}, run.race); for (const k of ['v', 'id', 'prog', 'ganador']) delete q[k]; m.q = redondo(q); }
     return m;
   }
-  const bytesDe = (run, telefono) => comprimir(metaDe(run, telefono), run.raw.gps, run.raw.acc && run.raw.acc.t && run.raw.acc.t.length ? run.raw.acc : null);
+  const bytesDe = (run, telefono) => comprimir(metaDe(run, telefono), run.raw.gps, run.raw.acc && run.raw.acc.t && run.raw.acc.t.length ? run.raw.acc : null,
+    run.raw.gyr && run.raw.gyr.t && run.raw.gyr.t.length ? run.raw.gyr : null);
 
   // ------------------------------------------------------------------ repartir en varios QR
   // Cada QR: 'DTK', formato, número (1…n), cuántos son, CRC-32 de todo junto (dice a qué corrida pertenece y si llegó bien)

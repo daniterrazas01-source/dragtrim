@@ -69,9 +69,9 @@ archivo/                   originales de Daniel, cada versión publicada, ideas 
 
 ## Pendiente
 
-- **Validar con más boletas.** Van dos corridas reales; con la v2.4 y rollout 1 ft la última queda a −0.06 / +0.04 / +0.11 s
-  (60 ft, 1/8, 1/4). Falta confirmar si el Autódromo Francisco Villa mide 396 m en vez de 402; si es así, agregar un ajuste
-  de pista.
+- **Validar con más boletas.** Van dos corridas reales; con la v2.5 y rollout 1 ft la última queda a −0.03 / +0.03 / +0.11 s
+  (60 ft, 1/8, 1/4). En su próximo evento Daniel piensa dar ~10 pasadas con boleta: foto de los QR y de la boleta de cada una, y
+  `calibrar.js` dice el rollout y si el Autódromo Francisco Villa mide 396 m en vez de 402 (si es así, agregar un ajuste de pista).
 - **Race 1 vs 1:** probarlo con dos teléfonos reales y calibrar el retraso de pantalla de cada modelo.
 - Ideas guardadas, para cuando Daniel las pida: correr solo con semáforo (como Race 1 vs 1 pero de un auto), calibrar con
   boleta dentro de la app, pantalla completa en Android, app nativa (Capacitor), GPS externo de 10–25 Hz.

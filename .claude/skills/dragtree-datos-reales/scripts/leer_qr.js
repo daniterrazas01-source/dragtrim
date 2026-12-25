@@ -296,15 +296,15 @@ function deFotos(rutas) {
   if (raros) avisos.push(`${raros} QR que no son de Drag Tree.`);
   const corridas = [];
   for (const c of T.juntar(partes)) {
-    if (c.formato !== T.FORMATO) { avisos.push(`La app de la foto usa el formato ${c.formato} y este lector el ${T.FORMATO}: actualiza el repo.`); continue; }
+    if (c.formato < 1 || c.formato > T.FORMATO) { avisos.push(`La app de la foto usa el formato ${c.formato} y este lector el ${T.FORMATO}: actualiza el repo.`); continue; }
     if (c.faltan.length) { avisos.push(`Faltan partes de una corrida: no se leyó el QR ${c.faltan.join(', ')} de ${c.n}. Con otra foto donde salga ese, basta.`); continue; }
     if (!c.bytes) { avisos.push('Un QR se leyó mal (no cuadra la suma de verificación): hace falta otra foto.'); continue; }
-    corridas.push(aCorrida(T.descomprimir(c.bytes), de.get(c.id)));
+    corridas.push(aCorrida(T.descomprimir(c.bytes, c.formato), de.get(c.id)));
   }
   return { corridas, avisos };
 }
 /** Lo que trae el QR, con la misma forma que lo que sale del zip (comun.js). */
-function aCorrida({ meta: m, gps, acc }, carpeta) {
+function aCorrida({ meta: m, gps, acc, gyr }, carpeta) {
   const meta = { version: 'app ' + m.a, distancia_final: m.D, t_inicio_busqueda: Number.isFinite(m.b) ? m.b : undefined, rollout_ft: m.r, simulada: !!m.d, de_qr: true };
   if (m.g) meta.usar_acc = false;
   if (m.m) meta.telefono = m.m;
@@ -317,7 +317,7 @@ function aCorrida({ meta: m, gps, acc }, carpeta) {
     [['t_60ft', 'v_60ft'], ['t_101m', 'v_101m'], ['t_201m', 'v_201m'], ['t_305m', 'v_305m'], ['t_1_4mi', 'v_1_4mi']].forEach(([t, v], i) => { const h = m.h[i]; r[t] = (h && h[0]) || 0; r[v] = (h && h[1]) || 0; });
     app = { tipo: 'drag_trim', version: 'app ' + m.a, completo: !m.i, resultados: r };
   }
-  return { sello: m.s, carpeta, gps, acc: acc && acc.t.length ? acc : null, meta, app, race: m.q || null };
+  return { sello: m.s, carpeta, gps, acc: acc && acc.t.length ? acc : null, gyr: gyr && gyr.t.length ? gyr : null, meta, app, race: m.q || null };
 }
 
 function guardar(c, base) {
@@ -326,6 +326,7 @@ function guardar(c, base) {
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, `drag_raw_gps_${c.sello}.csv`), csv(['t_s', 'lat', 'lon', 'v_mps', 'hacc_m'], [c.gps.t, c.gps.lat, c.gps.lon, c.gps.v, c.gps.hacc]));
   if (c.acc) fs.writeFileSync(path.join(d, `drag_raw_acc_${c.sello}.csv`), csv(['t_s', 'ax', 'ay', 'az'], [c.acc.t, c.acc.ax, c.acc.ay, c.acc.az]));
+  if (c.gyr) fs.writeFileSync(path.join(d, `drag_raw_gyro_${c.sello}.csv`), csv(['t_s', 'alpha_dps', 'beta_dps', 'gamma_dps'], [c.gyr.t, c.gyr.a, c.gyr.b, c.gyr.g]));
   fs.writeFileSync(path.join(d, `drag_raw_meta_${c.sello}.json`), JSON.stringify(c.meta));
   if (c.app) fs.writeFileSync(path.join(d, `DRAGPACK_${c.sello}.txt`), `DRAGPACK|${Buffer.from(JSON.stringify(c.app)).toString('base64')}|END\n`);
   if (c.race) fs.writeFileSync(path.join(d, `drag_race_meta_${c.sello}.json`), JSON.stringify(c.race));

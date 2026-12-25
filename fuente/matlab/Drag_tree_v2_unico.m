@@ -219,7 +219,7 @@ function cfg = drag_config()
 %   Después de cambiar algo puedes recalcular una corrida guardada con
 %   drag_reprocesar.m sin volver a salir a la pista.
 
-cfg.version = 'v2.4';
+cfg.version = 'v2.5';
 
 % --- Cronometraje ---
 cfg.rollout_ft      = 1.0;      % 1 ft = estándar de pista (NHRA). 0 = sin rollout
@@ -261,9 +261,14 @@ cfg.sigma_p        = 1.5;   % 'nodos': error típico de la posición GPS a lo la
 cfg.sigma_b        = 2.0;   % 'nodos': cuánto puede estar corrida la posición de reposo (m)
 cfg.t_min_v        = 0.3;   % 'nodos': s después del arranque desde donde cuenta la velocidad GPS
 cfg.t_min_p        = 0.2;   % 'nodos': lo mismo para la posición
+cfg.gps_firme_s    = 3.0;   % 'nodos': en los primeros s el GPS se puede quedar pegado; esas lecturas cuentan solo si
+cfg.lim_ini_v      = 1.5;   %          cuadran con las demás: velocidad a menos de esto (m/s)
+cfg.lim_ini_p      = 3.0;   %          y posición a menos de esto (m)
 cfg.latencia_pos_s = 0;     % s de retraso de la posición GPS (normalmente llega a tiempo)
 cfg.lateral_max_m  = 15;    % m: si el recorrido se sale más que esto de una recta, no se usa la posición
 cfg.peso_residuo   = 0.5;   % en 'modelo': cuánto del residuo de cada lectura GPS se agrega
+cfg.usar_giro      = true;  % enderezar el acelerómetro con el giroscopio (si se da)
+cfg.busca_antes_s  = 2.5;   % s: si el GPS se pega y avisa tarde, hasta cuánto antes de su última lectura quieta se busca el arranque
 cfg.primer_pico    = true;  % el arranque se busca en el primer empujón fuerte (no en el mayor)
 
 % --- Punto inicial (instante de arranque) ---
@@ -280,14 +285,17 @@ cfg.t_max_corrida  = 60;    % s máximo de corrida
 cfg.t_max_espera   = 900;   % s máximo esperando el arranque (15 min)
 end
 
-function R = drag_procesar(gps, accd, cfg)
+function R = drag_procesar(gps, accd, cfg, gyr)
 %DRAG_PROCESAR  Calcula los tiempos de una corrida a partir de los logs crudos.
 %
 %   R = drag_procesar(gps, accd, cfg)
+%   R = drag_procesar(gps, accd, cfg, gyr)
 %
 %   gps.t [s], gps.v [m/s]; opcionales: gps.hacc [m], gps.lat, gps.lon [deg]
 %   accd.t [s], accd.a (Nx3, m/s^2, con gravedad). accd = [] -> solo GPS.
 %   cfg  = drag_config() (con distancia_final ajustada)
+%   gyr.t [s], gyr.w (Nx3, giro sobre x, y, z en grados/s); opcional: corrige lo
+%          que se incline el teléfono en su soporte
 %
 %   Método:
 %    1. Encuentra el arranque real con el GPS (ignora burnout, alineación y stage).
@@ -301,11 +309,25 @@ function R = drag_procesar(gps, accd, cfg)
 %       a la velocidad GPS (con su retraso) y a la posición GPS a lo largo de la
 %       pista (a tiempo), descartando lecturas GPS atípicas. Aguanta que el
 %       teléfono se mueva en su soporte al arrancar. 'modelo' = el de la v2.3
-%       (deriva + escala).
+%       (deriva + escala). Desde la v2.5, las lecturas de los primeros segundos
+%       (el GPS se queda pegado al arrancar) entran solo si cuadran con las demás.
 %    6. Distancia = integral de la velocidad ya corregida.
 %    7. Interpola el instante exacto de cada hito y aplica el rollout.
 
 if nargin < 3 || isempty(cfg), cfg = drag_config(); end
+if nargin < 4, gyr = []; end
+R = calcular(gps, accd, cfg, []);
+if ~cfg.usar_giro || ~isstruct(gyr) || numel(gyr.t) < 50 || ~R.ok, return, end
+% El giroscopio se usa si el GPS queda explicado igual o mejor; así un sensor con
+% los ejes cambiados no echa a perder nada
+Rg = calcular(gps, accd, cfg, gyr);
+if Rg.ok && isfinite(Rg.calidad.giro_max_deg) && ~(Rg.calidad.ajuste_gps > max(1.5*R.calidad.ajuste_gps, 1))
+    R = Rg;
+end
+end
+
+%% ------------------------------------------------------------------------
+function R = calcular(gps, accd, cfg, gyr)
 R = struct('ok', false, 'mensaje', '', 'avisos', {{}});
 avisos = {};
 dt = 1/cfg.fs;
@@ -339,7 +361,7 @@ t0g = t0_por_gps(tG, vG, iQ, iRun);
 %% 2-4) Acelerómetro: gravedad, arranque y eje longitudinal
 usarAcc = cfg.usar_acc && isstruct(accd) && isfield(accd, 'a') && size(accd.a, 1) >= 20;
 ruido = NaN; gvec = nan(1,3); u = nan(1,3); tA = []; tIni = NaN; descartadas = 0;
-fusionUsada = ''; posUsadas = 0; desfasePos = NaN;
+fusionUsada = ''; posUsadas = 0; desfasePos = NaN; ajusteGps = NaN; giroMax = NaN;
 if usarAcc
     tA = accd.t(:); A = double(accd.a);
     okA = isfinite(tA) & all(isfinite(A), 2);
@@ -356,12 +378,29 @@ if usarAcc
         A = A * 9.80665;
         avisos{end+1} = 'El acelerómetro reportaba en g; se convirtió a m/s^2.';
     end
+    if ~isempty(gyr)
+        [Ae, gm] = enderezar(tA, A, gyr, tQ);
+        if ~isempty(Ae), A = Ae; giroMax = gm; end
+    end
     tq = (max(tA(1), tQ - 5) : dt : tA(end)).';
     Af = interp1(tA, A, tq, 'linear');
     Af = movmean(Af, max(1, round(cfg.suavizado_s*cfg.fs)), 1);
 
     win = tq >= tQ - 3.0 & tq <= tQ - 1.0;              % reposo antes del arranque
     if nnz(win) < 0.3*cfg.fs, win = tq <= tQ - 0.5; end
+    tBusca = tQ - 1.0;                                  % desde cuándo se busca el arranque
+    % GPS pegado: si en ese "reposo" el auto ya iba arrancando, el reposo es el
+    % tramo más quieto de antes, y el arranque va después
+    [sHoy, ~] = quieto(tq, Af, tQ - 3.0, tQ - 1.0, cfg);
+    if isfinite(sHoy) && sHoy > 1.2
+        sMin = Inf;
+        for j = 0 : floor((cfg.busca_antes_s - 1.25)/0.25 + 1e-9)
+            b = tQ - 1.25 - j*0.25;
+            [s, w] = quieto(tq, Af, b - 1.25, b, cfg);
+            if s < sMin, sMin = s; wMin = w; bMin = b; end
+        end
+        if sHoy > 2.5*sMin, win = wMin; tBusca = bMin; end
+    end
     if nnz(win) < 10
         usarAcc = false;
         avisos{end+1} = 'No hubo reposo suficiente para calibrar la gravedad; se usó solo GPS.';
@@ -379,7 +418,7 @@ if usarAcc
 
     % Arranque: pico de aceleración entre el último reposo y la corrida,
     % y desde ahí hacia atrás hasta que la aceleración vuelve a ~0.
-    zona = find(tq >= tQ - 1.0 & tq <= tRun);
+    zona = find(tq >= tBusca & tq <= tRun);
     [pk, iPk] = max(dmag(zona));
     if isempty(zona) || pk < umbral
         usarAcc = false;
@@ -389,7 +428,7 @@ if usarAcc
         if cfg.primer_pico
             % el primer empujón fuerte: después del primer cambio puede haber
             % un pico más alto (vibración, golpe)
-            k1 = find(tq(1:kPk) >= tQ - 1.0 & dmag(1:kPk) >= 0.5*pk, 1, 'first');
+            k1 = find(tq(1:kPk) >= tBusca & dmag(1:kPk) >= 0.5*pk, 1, 'first');
             if ~isempty(k1), kPk = k1; end
         end
         k0 = find(dmag(1:kPk) < umbral/2, 1, 'last');
@@ -436,7 +475,7 @@ if usarAcc
     end
     if ~isempty(fn)
         c = fn.c; lag = fn.lag; descartadas = fn.descartadas;
-        fusionUsada = 'nodos'; posUsadas = fn.np; desfasePos = fn.b;
+        fusionUsada = 'nodos'; posUsadas = fn.np; desfasePos = fn.b; ajusteGps = fn.costo;
     elseif modelo && numel(tc) >= 4
         fusionUsada = 'modelo';
         % error = deriva lineal + error de escala (inclinación del auto, eje)
@@ -526,6 +565,8 @@ cal.fusion         = fusionUsada;   % 'nodos', 'modelo' o 'puntos' ('' = solo GP
 cal.pos_gps_usadas = posUsadas;
 cal.desfase_pos_m  = desfasePos;
 cal.gps_descartadas = descartadas;
+cal.ajuste_gps     = ajusteGps;     % qué tan bien cuadra el resultado con el GPS (~1 o menos: bien)
+cal.giro_max_deg   = giroMax;       % lo más que se inclinó el teléfono desde el stage (NaN: sin giroscopio)
 cal.t_inicio_integracion = tIni;
 cal.mov_ignorados  = nIgn;        % movimientos previos descartados (burnout, alineación...)
 cal.v_max_ignorado_kmh = vIgn * 3.6;
@@ -632,6 +673,52 @@ else
 end
 if ~isempty(iQ), t0 = max(t0, tG(iQ)); end
 t0 = min(t0, t1);
+end
+
+function [s, w] = quieto(tq, Af, a, b, cfg)
+% Qué tan quieto estuvo el teléfono entre a y b (m/s^2). Inf si no hay datos.
+w = tq >= a & tq <= b;
+if nnz(w) < 0.9*(b - a)*cfg.fs, s = Inf; return, end
+D = Af(w, :) - median(Af(w, :), 1);
+s = sqrt(sum(sum(D.^2)) / nnz(w));
+end
+
+function [Ae, giroMax] = enderezar(tA, A, gyr, tQ)
+% Con el giroscopio, cada lectura del acelerómetro se pone en la postura que el
+% teléfono tenía en el stage: si se inclina en su soporte (12 grados se vieron en
+% la pista), la gravedad ya no se cuela como aceleración. giroMax: lo más que se
+% inclinó, en grados. Ae = [] si el giroscopio no alcanza.
+Ae = []; giroMax = NaN;
+tW = gyr.t(:); W = double(gyr.w);
+okW = isfinite(tW) & all(isfinite(W), 2);
+tW = tW(okW); W = W(okW, :) * pi/180;
+n = numel(tA);
+if numel(tW) < 50 || tW(1) > tQ - 1.5 || tW(end) < tA(n) - 0.5, return, end
+q = tW >= tQ - 5 & tW <= tQ - 2.25;                 % lo que marca estando quieto (su error de cero)
+if nnz(q) < 30, return, end
+cero = sum(W(q, :), 1) / nnz(q);
+if norm(cero) > 3*pi/180, return, end                % se estaba moviendo
+Wi = interp1(tW, W - cero, min(max(tA, tW(1)), tW(end)));
+Ae = A; giroMax = 0;
+q0 = 1; q1 = 0; q2 = 0; q3 = 0;                      % giro acumulado (cuaternión)
+for i = 1:n
+    if i > 1 && tA(i) > tQ - 2.75
+        w = (Wi(i, :) + Wi(i-1, :)) * min(tA(i) - tA(i-1), 0.25)/2;
+        th = norm(w);
+        if th > 1e-9, s = sin(th/2)/th; else, s = 0.5; end
+        c = cos(th/2); x = w(1)*s; y = w(2)*s; z = w(3)*s;
+        p0 = q0*c - q1*x - q2*y - q3*z;
+        p1 = q0*x + q1*c + q2*z - q3*y;
+        p2 = q0*y - q1*z + q2*c + q3*x;
+        p3 = q0*z + q1*y - q2*x + q3*c;
+        q0 = p0; q1 = p1; q2 = p2; q3 = p3;
+    end
+    x = A(i, 1); y = A(i, 2); z = A(i, 3);
+    Ae(i, 1) = (1 - 2*(q2^2 + q3^2))*x + 2*(q1*q2 - q0*q3)*y + 2*(q1*q3 + q0*q2)*z;
+    Ae(i, 2) = 2*(q1*q2 + q0*q3)*x + (1 - 2*(q1^2 + q3^2))*y + 2*(q2*q3 - q0*q1)*z;
+    Ae(i, 3) = 2*(q1*q3 - q0*q2)*x + 2*(q2*q3 + q0*q1)*y + (1 - 2*(q1^2 + q2^2))*z;
+    giroMax = max(giroMax, 2*acos(min(1, abs(q0)))*180/pi);
+end
 end
 
 function lag = estimar_latencia(tG, vG, t, vAcc, t0, tLim, lmax, modelo)
@@ -763,7 +850,7 @@ N = A.' * A;
 if rcond(N) < 1e-14, return; end
 th = N \ (A.' * y);
 rv = yv - Fv*th; rp = yp - Fp*th;
-m.th = th; m.L = L; m.kv = kv; m.kp = kp; m.rv = rv; m.rp = rp;
+m.th = th; m.L = L;
 m.nv = nv; m.np = numel(kp);
 m.costo = (sum((rv/cfg.sigma_v).^2) + sum((rp/cfg.sigma_p).^2)) / (nv + numel(kp));
 end
@@ -775,14 +862,50 @@ if ~isnan(cfg.latencia_gps_s)
     return
 end
 m = [];
-for L = 0 : 0.02 : cfg.latencia_max_s + 1e-9
-    r = nodos_ajustar(round(L*100)/100, okV, okP, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
-    if ~isempty(r) && (isempty(m) || r.costo < m.costo), m = r; end
+nL = floor((cfg.latencia_max_s + 1e-9)/0.02) + 1;
+rs = cell(1, nL); k = 0;
+for i = 1:nL
+    rs{i} = nodos_ajustar(round((i-1)*2)/100, okV, okP, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
+    if ~isempty(rs{i}) && (k == 0 || rs{i}.costo < rs{k}.costo), k = i; end
+end
+if k == 0, return, end
+m = rs{k};
+% el mínimo entre un paso y otro (parábola): sin esto, un redondeo cambia de paso y
+% el tiempo brinca hasta 8 ms
+if k == 1 || k == nL || isempty(rs{k-1}) || isempty(rs{k+1}), return, end
+ra = rs{k-1}; rc = rs{k+1};
+if ra.nv ~= m.nv || rc.nv ~= m.nv, return, end
+cur = ra.costo - 2*m.costo + rc.costo;
+if cur > 0
+    f = nodos_ajustar(m.L + 0.01*(ra.costo - rc.costo)/cur, okV, okP, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
+    if ~isempty(f) && f.costo <= m.costo, m = f; end
 end
 end
 
+function [rv, rp] = nodos_residuos(m, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg)
+% Lo que le falta al ajuste m para llegar a cada lectura (NaN si esa no toca)
+Tn = cfg.nodo_s; tEnd = t(end);
+rv = nan(size(tG)); rp = nan(size(tG));
+x = tG - m.L; s = x > t0 + cfg.t_min_v & x < tEnd;
+rv(s) = vG(s) - interp1(t, vAcc, x(s));
+for j = 1:J, rv(s) = rv(s) - m.th(j)*nodo_hat(j, x(s), t0, Tn, J); end
+if conPos
+    x = tG - cfg.latencia_pos_s; s = isfinite(pG) & x > t0 + cfg.t_min_p & x < tEnd;
+    rp(s) = pG(s) - interp1(t, dAcc, x(s)) - m.th(J+1);
+    for j = 1:J, rp(s) = rp(s) - m.th(j)*nodo_ihat(j, x(s), t0, Tn, J); end
+end
+end
+
+function ok = nodos_cuadran(r, firme, limMin, limIni)
+% Lecturas que cuadran con el ajuste: las del principio tienen más margen
+r = abs(r); rf = r(firme & isfinite(r));
+if numel(rf) < 5, lim = Inf; else, lim = max(limMin, 4*1.4826*median(rf)); end
+ok = ~(r > lim);
+ok(~firme) = ~(r(~firme) > max(lim, limIni));
+end
+
 function fn = fusion_nodos(t, vAcc, t0, tG, vG, pG, cfg)
-% Fusión por nodos (v2.4). La velocidad del acelerómetro se corrige con c(t):
+% Fusión por nodos (v2.4; en dos pasadas desde la v2.5). La velocidad del acelerómetro se corrige con c(t):
 % lineal a tramos, 0 en el arranque y un nodo cada cfg.nodo_s. Los nodos y el
 % desfase b de la posición salen de mínimos cuadrados con
 %   velocidad GPS:  vG_k = vAcc(t_k - L) + c(t_k - L)       (L = retraso, se busca)
@@ -790,33 +913,34 @@ function fn = fusion_nodos(t, vAcc, t0, tG, vG, pG, cfg)
 % más dos condiciones suaves (b cerca de 0, c sin quiebres). A diferencia de
 % 'modelo' (deriva + escala), sigue un error que cambia a media corrida: p. ej.
 % el teléfono que se inclina en su soporte al arrancar.
+% Al arrancar, el GPS del teléfono a veces se queda pegado 1-3 s y luego brinca,
+% distinto en cada corrida: primero se ajusta solo con las lecturas de después de
+% cfg.gps_firme_s, y las del principio entran si cuadran con ese ajuste.
 fn = [];
 Tn = cfg.nodo_s; tEnd = t(end);
 dAcc = cumtrapz(t, vAcc);
 tUlt = min(tEnd, tG(end));
 J = max(1, ceil((tUlt - t0)/Tn - 1e-9));
 conPos = ~isempty(pG) && any(isfinite(pG));
-okV = true(size(tG)); okP = true(size(tG));
-m = nodos_buscar(okV, okP, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
+tarde = tG >= t0 + cfg.gps_firme_s;
+dos = nnz(tarde & tG < tEnd) >= 6;                   % sin lecturas suficientes después, todas de una vez
+firme = tarde | ~dos;
+m = nodos_buscar(firme, firme, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
 if isempty(m), return; end
-% lecturas atípicas (saltos del GPS): se quitan y se vuelve a ajustar
+% lecturas atípicas (GPS pegado, saltos): se quitan y se vuelve a ajustar
 desc = 0;
-if numel(m.rv) >= 5
-    mal = abs(m.rv) > max(0.5, 4*1.4826*median(abs(m.rv)));
-    okV(m.kv(mal)) = false; desc = desc + nnz(mal);
-end
-if numel(m.rp) >= 5
-    mal = abs(m.rp) > max(3.0, 4*1.4826*median(abs(m.rp)));
-    okP(m.kp(mal)) = false; desc = desc + nnz(mal);
-end
-if desc > 0
+for vuelta = 1:1+dos
+    [rv, rp] = nodos_residuos(m, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
+    okV = nodos_cuadran(rv, firme, 0.5, cfg.lim_ini_v);
+    okP = nodos_cuadran(rp, firme, 3.0, cfg.lim_ini_p);
     m2 = nodos_buscar(okV, okP, t, vAcc, dAcc, t0, tG, vG, pG, conPos, J, cfg);
-    if ~isempty(m2), m = m2; else, desc = 0; end
+    if isempty(m2), break, end
+    m = m2; desc = nnz(~okV) + nnz(~okP);
 end
 c = zeros(size(t));
 for j = 1:J, c = c + m.th(j) * nodo_hat(j, t, t0, Tn, J); end
 fn = struct('c', c, 'lag', m.L, 'nodos', m.th(1:J), 'b', m.th(J+1), ...
-            'descartadas', desc, 'nv', m.nv, 'np', m.np);
+            'costo', m.costo, 'descartadas', desc, 'nv', m.nv, 'np', m.np);
 end
 
 function p = mc2(x1, x2, e)

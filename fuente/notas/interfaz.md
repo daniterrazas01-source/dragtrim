@@ -91,18 +91,22 @@ tablet y se la manda a Claude; para leerla, skill `dragtree-datos-reales`.
 - **"Pasar a Claude con QR"** (`#rQR`, `.slip-qr`) al pie del ticket; en una corrida sin resultado, entre los botones; en la
   boleta de Race 1 vs 1, `#rcPasarQR`. Abre `#tq` (`ticket_qr.js`, `DragTicket`): hoja blanca siempre, en las tres carátulas y
   de noche, porque es para una cámara.
-- **Qué lleva:** GPS y acelerómetro crudos, los ajustes con que se midió, los tiempos que dio la app, modelo del teléfono, y si
-  hay, la reacción de la cámara, la boleta oficial apuntada y lo de Race 1 vs 1. **No lleva el giroscopio** ni los datos de la
-  cámara (el cálculo de la corrida no los usa): esos, en el zip.
-- **Tamaño:** de 78 KB del zip a 3.7–4.9 KB. Recalculada desde el QR da los mismos tiempos (±0.001 s). El iPhone da el
+- **Qué lleva:** GPS, acelerómetro y giroscopio crudos (los sensores, desde ~6 s antes del arranque), los ajustes con que se midió, los tiempos que dio la app, modelo del teléfono, y si
+  hay, la reacción de la cámara, la boleta oficial apuntada y lo de Race 1 vs 1. El giroscopio va
+  desde la 0.8.8 (Daniel, 25 dic: "incluye también los de giroscopio para no complicarnos la vida en enviarnos los datos"). No
+  lleva los datos de la cámara (el cálculo de la corrida no los usa): esos, en el zip.
+- **Tamaño:** de 78 KB del zip a 4.9–6.3 KB (sin giroscopio eran 3.7–4.9). Recalculada desde el QR da los mismos tiempos (±0.001 s). El iPhone da el
   acelerómetro con más decimales y se redondea a 0.05 m/s².
-- **Cuántos QR:** `elegir()` busca el acomodo con los cuadritos más grandes; lo normal son 2 en una pantalla. Con menos de
+- **Cuántos QR:** `elegir()` busca el acomodo con los cuadritos más grandes; lo normal son 2 en una pantalla (con datos de iPhone,
+  hasta 8 chicos, también en una). Con menos de
   1.6 px por cuadrito las fotos ya no se leen, y entonces reparte en varias pantallas ("Siguiente"): pasa en teléfonos muy
   chicos o con GPS de 10 Hz.
 - El texto y los botones de arriba se ponen **antes** de medir el espacio: al revés, el segundo QR se salía de la pantalla.
 - Cambiar cualquier cuenta de `ticket_qr.js` (predicción, redondeos, orden) exige subir `FORMATO`, y que el lector siga
   sabiendo leer el anterior: puede haber teléfonos con la versión vieja.
-- Probado solo con fotos simuladas (`foto_falsa.py`). Falta la primera foto real.
+- Probado con fotos simuladas (`foto_falsa.py`) y con las primeras 3 fotos de Daniel (25 dic, formato 1): se leyeron completas.
+  Falta la primera foto real con giroscopio (formato 2), que trae los cuadritos ~10 % más chicos.
+- Un renglón nuevo en "Calidad de los datos" va con valor corto: si es largo, apachurra la columna de los nombres.
 
 ## Atajos de Medir
 

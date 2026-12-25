@@ -1,6 +1,6 @@
 ---
 name: dragtree-datos-reales
-description: Analiza corridas reales de Drag Tree (la foto de la pantalla con QR del ticket, o zips exportados con drag_raw_gps/acc/meta y DRAGPACK) contra la boleta oficial de la pista y calibra rollout y retraso del GPS con varias corridas. Úsala cuando Daniel mande una foto con los QR de su ticket, un zip o una carpeta de corridas, una foto o los números de su boleta (60 ft, 201 m, 402 m, velocidad, reacción), pregunte por qué la app dio distinto que la pista, o cuando haya que validar un cambio del algoritmo con datos de verdad.
+description: Analiza corridas reales de Drag Tree (la foto de la pantalla con QR del ticket, o zips exportados con drag_raw_gps/acc/meta y DRAGPACK) contra la boleta oficial de la pista y calibra rollout y largo de la pista con varias corridas. Úsala cuando Daniel mande una foto con los QR de su ticket, un zip o una carpeta de corridas, una foto o los números de su boleta (60 ft, 201 m, 402 m, velocidad, reacción), pregunte por qué la app dio distinto que la pista, o cuando haya que validar un cambio del algoritmo con datos de verdad.
 ---
 
 # Corridas reales contra la boleta
@@ -8,14 +8,14 @@ description: Analiza corridas reales de Drag Tree (la foto de la pantalla con QR
 Es lo que más le falta al proyecto: el algoritmo solo está validado en simulación y con dos boletas (11 oct y
 15 nov 2026, mismo teléfono y pista; la segunda está en `fuente/pruebas/datos/reales/`).
 
-Desde la v2.4 (15 nov) la fusión es por nodos y usa también la posición GPS; `analizar.js` dice qué
-fusión se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","primer_pico":false}'`.
+Desde la v2.4 (15 nov) la fusión es por nodos y usa también la posición GPS; desde la v2.5 (25 dic) también el giroscopio.
+`analizar.js` dice qué se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","primer_pico":false}'`.
 
 ## Qué pedirle a Daniel (si falta)
 
 1. La **foto de los QR** de cada corrida: Historial → la corrida → "Pasar a Claude con QR", al pie del ticket (desde la
-   0.8.7). O el **zip** (Historial → la corrida → Exportar); solo el zip trae el giroscopio y los datos de la cámara. No hace falta
-   descomprimirlo; si manda varios juntos en otro zip, también sirve.
+   0.8.7; desde la 0.8.8 trae también el giroscopio). Es lo que Daniel prefiere: pasar el zip le cuesta trabajo. El **zip**
+   (Historial → la corrida → Exportar) sirve igual; no hace falta descomprimirlo; si manda varios juntos en otro zip, también sirve.
 2. La **boleta** de esa corrida: foto o los números (reacción, 60 ft, 330 ft si viene, 201 m con
    velocidad, 1000 ft si viene, 402 m con velocidad) y si la velocidad viene en km/h o mph.
 3. Qué **teléfono** y dónde iba montado; si hizo stage como siempre.
@@ -36,11 +36,27 @@ node $S/analizar.js foto.jpg --boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14
 ```
 
 - Hace falta Python con Pillow para abrir la foto (en la laptop de Daniel lo encuentra solo; si no, variable `PYTHON`).
+- Los QR de la 0.8.7 y anteriores no traen giroscopio: si la corrida sigue en su historial, con la app actualizada se le toma
+  la foto otra vez y ya lo trae (el teléfono lo guardó).
 - Varias fotos de la misma corrida se pasan juntas, en cualquier orden: junta los QR que haya leído en cada una.
 - Si dice "no se leyó el QR 2 de 3", pídele otra foto donde salga ese. Lo que más ayuda: que los QR llenen la foto, sin
   reflejo de lámpara encima, y mandarla como archivo o sin recortar.
 - La suma de verificación asegura que lo leído es lo que tenía el teléfono: si la corrida sale completa, no hay dígitos mal
   leídos. "Este dragcore da distinto que la app" significa otra cosa (abajo).
+
+## El día de las ~10 pasadas (para dejar el ajuste final)
+
+Daniel lo planea para su próximo evento; ese día está en la pista con la tablet y el teléfono, y la laptop en su casa.
+
+- **Antes:** que el teléfono abra la app con internet y diga 0.8.8 en Ajustes. Mismo teléfono, mismo soporte bien apretado y mismo
+  lugar en todas las pasadas; rollout de Ajustes sin mover; stage igual que siempre.
+- **Cada pasada:** foto de la pantalla de los QR y foto de la boleta, juntas en el mismo mensaje (así no se cruzan). Léele los
+  números de la boleta para que los confirme, y dile si el QR se leyó completo mientras sigue ahí: si no, otra foto.
+- **Apúntalas** en un `boletas.json` fuera del repo: `{"<sello>": "rt=0.622 60=2.650 201=9.339@132.4 402=14.043@181.7", ...}`. El sello
+  lo dice `leer_qr.js`.
+- **Al juntar 3 o más:** `node $S/calibrar.js carpeta/*.jpg --boletas boletas.json`. Las fotos se nombran (`*.jpg`), no basta la carpeta.
+- **Qué decidir:** rollout siempre; largo de la pista solo si "dejando una fuera" dice que ayuda. Las que no cuadran con las
+  demás se revisan antes de quitarlas (boleta cruzada, teléfono suelto). Con eso se propone el cambio; publicarlo, con su sí.
 
 ## Cómo analizar
 
@@ -66,24 +82,25 @@ la app al medir, calidad (retraso GPS, ruido en reposo, gravedad, lecturas desca
 integrada contra la posición GPS), la tabla app contra boleta y una tabla de velocidades (trampa de
 66 ft como la pista, en la línea, GPS Doppler, GPS por posición).
 
-`calibrar.js` prueba rollout 0–1.5 ft × retraso automático o fijo 0–1.5 s, da las mejores
-combinaciones, qué tan "plano" es el mínimo y, con 3+ corridas, una **validación dejando una fuera**
-(calibra sin una corrida y mide el error en ella). Esa validación dice si la calibración sirve para
-corridas nuevas.
+`calibrar.js` busca rollout (0–1.5 ft) × largo de la pista (0.970–1.020 de lo oficial). Con 3+ corridas deja una fuera por turnos:
+dice el error esperado en una corrida nueva, si el largo de la pista hace falta o basta el rollout, y qué corridas no cuadran
+con las demás. La boleta de cada foto va en `--boletas` con el sello que da `leer_qr.js`.
 
 Formato de `boleta.txt`: una línea como `rt=0.622 60=2.650 330=6.9 201=9.339@132.40 402=14.043@181.71`
 (alias: `1/8`, `660`, `1/4`, `1320`, `1000`, `101`). Para probar los scripts sin datos reales:
 `node $S/demo_zip.js <carpeta> --n 4 --lag 0.9 --rollout_app 0.5` crea zips iguales a los de la app con
-una boleta "verdadera" (rollout real 1 ft); `calibrar.js` debe encontrar ~1.0 ft y ~0.9 s.
+una boleta "verdadera" (rollout real 1 ft); con `--real 1 --pista 0.984 --n 10` se parece a la pista y `calibrar.js` debe
+encontrar ~0.8–1.0 ft y ~0.985.
 
 ## Cómo leer los resultados
 
 - **Mismo error en todos los parciales** (ej. +0.10 en todos) → es el **rollout**.
-- **Error que crece con la distancia** (60 ft bien, 1/4 mal) → **retraso del GPS**, o que la **pista no mide
-  lo oficial** (en el Autódromo Francisco Villa las dos boletas cuadran con pies de 30 cm, 1/4 = 396 m:
+- **Error que crece con la distancia** (60 ft bien, 1/4 mal) → la **pista no mide lo
+  oficial** (en el Autódromo Francisco Villa las dos boletas cuadran con pies de 30 cm, 1/4 = 396 m:
   ver `hallazgos-reales.md` de la skill `dragtree-medicion`; hipótesis sin confirmar).
 - **60 ft mal y lo demás bien** → el inicio (gravedad, eje) o un stage distinto.
 - **Distancia integrada lejos de la posición GPS** (>2 %) → algo raro en la fusión; revisa ruido y avisos.
+- **Ajuste con el GPS** arriba de ~2, o el teléfono inclinado más de ~20° → esa corrida vale menos para calibrar.
 - **"Este dragcore da distinto que la app"** → el algoritmo cambió desde que se midió; es normal
   tras una versión nueva, pero dilo.
 - **Velocidad**: compara la boleta contra la columna Trampa66ft. Revisa la coherencia de la boleta
@@ -91,7 +108,7 @@ una boleta "verdadera" (rollout real 1 ft); `calibrar.js` debe encontrar ~1.0 ft
 
 ## Qué hacer con el resultado
 
-- **Con una sola corrida no se calibra.** Rollout, retraso y largo de la pista se compensan; con 1–2 boletas hay pistas, no
+- **Con una sola corrida no se calibra.** Rollout y largo de la pista se compensan en parte; con 1–2 boletas hay pistas, no
   ajuste. Con 3+ y una validación que se sostiene (RMS fuera de muestra parecido al de dentro), propón el cambio.
 - **Calibración por teléfono:** el retraso del GPS depende del teléfono y del navegador; no mezcles teléfonos distintos.
 - **Guarda la corrida** en `fuente/pruebas/datos/reales/<sello>/` (zip, `boleta.txt` y una nota con teléfono, montaje y

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.DragCore;
-  const APP_VERSION = '0.8.7';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
+  const APP_VERSION = '0.8.8';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
   const $ = (s) => document.querySelector(s);
   const isFin = Number.isFinite;
 
@@ -139,7 +139,7 @@
   function limpiarBuffers() {
     buf.gps = { t: [], v: [], hacc: [], lat: [], lon: [] };
     buf.acc = { t: [], ax: [], ay: [], az: [] };
-    buf.gyr = { t: [], a: [], b: [], g: [] };      // giroscopio (°/s): retraso cámara↔sensores (K1)
+    buf.gyr = { t: [], a: [], b: [], g: [] };      // giroscopio (°/s): endereza el acelerómetro si el teléfono se inclina, y retraso cámara↔sensores (K1)
   }
   limpiarBuffers();
 
@@ -516,7 +516,7 @@
     pararDemo();
     const cfg = Object.assign(cfgActual(), { t_inicio_busqueda: ses.det.tArr - 0.5 });
     let R;
-    try { R = C.procesar(buf.gps, buf.acc, cfg); }
+    try { R = C.procesar(buf.gps, buf.acc, cfg, buf.gyr); }
     catch (err) { R = { ok: false, mensaje: 'Error al calcular: ' + err.message, avisos: [] }; }
     if (R.ok) {   // los movimientos previos los cuenta el detector en vivo
       R.calidad.mov_ignorados = ses.ignorados.length;
@@ -663,7 +663,7 @@
   async function recalcular(run) {
     const cfg = Object.assign(cfgActual(), { distancia_final: run.cfg.distancia_final, t_inicio_busqueda: run.cfg.t_inicio_busqueda });
     let R;
-    try { R = C.procesar(run.raw.gps, run.raw.acc, cfg); }
+    try { R = C.procesar(run.raw.gps, run.raw.acc, cfg, run.raw.gyr); }
     catch (err) { R = { ok: false, mensaje: 'Error al calcular: ' + err.message, avisos: [] }; }
     const ign = run.calidad ? { n: run.calidad.mov_ignorados, v: run.calidad.v_max_ignorado_kmh } : null;
     run.cfg = cfg;
@@ -956,7 +956,7 @@
     const d = await DB.getCam(run.id);
     if (!d || !window.Semaforo) return false;
     let R = null;
-    try { R = C.procesar(run.raw.gps, run.raw.acc, run.cfg); } catch (e) { R = null; }
+    try { R = C.procesar(run.raw.gps, run.raw.acc, run.cfg, run.raw.gyr); } catch (e) { R = null; }
     const carril = cambios.carril || run.cam.cfg.carril, arbol = cambios.arbol || run.cam.cfg.arbol;
     const ctx = Object.assign(ctxCam(carril, R), { arbol, fuente_t: run.cam.reloj && run.cam.reloj.fuente });
     const r = Semaforo.reanalizar({ rasgos: d.rasgos, disp: d.disp, mov: d.mov, k1: d.k1 }, ctx);
@@ -1030,6 +1030,7 @@
             ${fila('Precisión GPS', isFin(c.hacc_mediana_m) ? `±${c.hacc_mediana_m.toFixed(1)} m` : '—')}
             ${fila('Retraso GPS', `${c.latencia_gps_s.toFixed(2)} s`)}
             ${fila('Acelerómetro', isFin(c.acc_hz) ? `${Math.round(c.acc_hz)} Hz` : 'sin datos')}
+            ${isFin(c.giro_max_deg) ? fila('El teléfono se inclinó', `hasta ${Math.round(c.giro_max_deg)}°, corregido`) : ''}
             ${isFin(c.ruido_reposo) ? fila('Vibración en reposo', `${c.ruido_reposo.toFixed(2)} m/s²`) : ''}
             ${run.cfg.rollout_ft > 0 && isFin(run.t_rollout) ? fila(`Del primer movimiento a ${run.cfg.rollout_ft} ft`, `${run.t_rollout.toFixed(3)} s`) : ''}
             ${fila('Movimientos ignorados', c.mov_ignorados ? `${c.mov_ignorados} (máx ${fmtV(c.v_max_ignorado_kmh, 0)} ${velU()})` : 'ninguno')}

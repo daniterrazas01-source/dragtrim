@@ -1,4 +1,4 @@
-/* dragcore.js — Algoritmo del medidor Drag Tree (gemelo de drag_procesar.m v2.4)
+/* dragcore.js — Algoritmo del medidor Drag Tree (gemelo de drag_procesar.m v2.5)
  * Funciona en navegador (window.DragCore) y en Node (module.exports).
  * Unidades: tiempo [s], velocidad [m/s], distancia [m], aceleración [m/s^2].
  */
@@ -9,7 +9,7 @@
 
   function defaultConfig() {
     return {
-      version: 'beta 0.2 (algoritmo v2.4)',
+      version: 'beta 0.2 (algoritmo v2.5)',
       rollout_ft: 1.0,
       distancia_final: 402.336,
       hitos: [
@@ -35,6 +35,8 @@
       reposo_s: 0.7,         // s de reposo (en stage) usados para medir la gravedad
       pre_integracion_s: 0.2, // s antes del inicio desde donde se integra (auto aún quieto)
       primer_pico: true,     // el arranque se busca en el primer empujón fuerte (no en el mayor de todos)
+      busca_antes_s: 2.5,    // si el GPS se pega y avisa tarde, el arranque se busca hasta estos s antes de su última lectura quieta
+      usar_giro: true,       // enderezar el acelerómetro con el giroscopio (si el teléfono se inclina en su soporte)
       // Fusión con el GPS (v2.4). 'nodos': corrección lineal a tramos ajustada a la velocidad GPS (con su
       // retraso) y a la posición GPS (a tiempo); aguanta que el teléfono se mueva en su soporte.
       // 'modelo' (v2.3): deriva + escala; 'puntos': pasa por cada lectura.
@@ -46,6 +48,9 @@
       sigma_b: 2.0,          // 'nodos': cuánto puede estar corrida la posición de reposo (m)
       t_min_v: 0.3,          // 'nodos': s después del arranque desde donde cuenta la velocidad GPS
       t_min_p: 0.2,          // 'nodos': lo mismo para la posición
+      gps_firme_s: 3.0,      // 'nodos': en los primeros s el GPS se puede quedar pegado; esas lecturas cuentan solo si cuadran con las demás:
+      lim_ini_v: 1.5,        //          velocidad a menos de esto (m/s)
+      lim_ini_p: 3.0,        //          y posición a menos de esto (m)
       latencia_pos_s: 0,     // retraso de la posición GPS (en el S22 Ultra llega a tiempo)
       lateral_max_m: 15,     // si el recorrido se sale más que esto de una recta, no se usa la posición
       peso_residuo: 0.5,     // en 'modelo', cuánto del residuo de cada lectura GPS se agrega
@@ -293,14 +298,17 @@
     return x;
   }
 
-  /* Fusión por nodos (v2.4). La velocidad del acelerómetro se corrige con c(t): lineal a tramos, 0 en el
+  /* Fusión por nodos (v2.4; en dos pasadas desde la v2.5). La velocidad del acelerómetro se corrige con c(t): lineal a tramos, 0 en el
    * arranque y un nodo cada cfg.nodo_s. Los nodos y el desfase b de la posición salen de mínimos cuadrados con
    *   velocidad GPS:  vG_k = vAcc(t_k − L) + c(t_k − L)          (L = retraso de la velocidad GPS, se busca)
    *   posición GPS:   pG_k = b + ∫ (vAcc + c) hasta t_k − Lp      (a lo largo de la pista; Lp = latencia_pos_s)
    * más dos condiciones suaves (b cerca de 0, c sin quiebres). A diferencia de 'modelo' (deriva + escala),
-   * sigue un error que cambia a media corrida: p. ej. el teléfono que se inclina en su soporte al arrancar. */
+   * sigue un error que cambia a media corrida: p. ej. el teléfono que se inclina en su soporte al arrancar.
+   * Al arrancar, el GPS del teléfono a veces se queda pegado 1-3 s y luego brinca, distinto en cada corrida: primero se
+   * ajusta solo con las lecturas de después de cfg.gps_firme_s, y las del principio entran si cuadran con ese ajuste. */
   function fusionNodos(t, vAcc, t0, tG, vG, pG, cfg) {
-    const Tn = cfg.nodo_s, tEnd = t[t.length - 1];
+    const Tn = cfg.nodo_s, n = t.length, tEnd = t[n - 1], dt = t[1] - t[0];
+    const en = (y, x) => { const q = (x - t[0]) / dt, k = Math.min(Math.max(Math.floor(q), 0), n - 2); return y[k] + (q - k) * (y[k + 1] - y[k]); };   // y en x (t es pareja)
     const dAcc = cumtrapz(t, vAcc);
     const tUlt = Math.min(tEnd, tG[tG.length - 1]);
     const J = Math.max(1, Math.ceil((tUlt - t0) / Tn - 1e-9));
@@ -325,65 +333,86 @@
     function ajustar(L, okV, okP) {
       const N = []; for (let a = 0; a < nP; a++) N.push(new Array(nP).fill(0));
       const y = new Array(nP).fill(0), filas = [];
-      const agrega = (f, rhs, w, tipo, k) => {
+      const agrega = (f, rhs, w, gps) => {
         for (let a = 0; a < nP; a++) {
           if (!f[a]) continue;
           y[a] += w * w * f[a] * rhs;
           for (let b = 0; b < nP; b++) if (f[b]) N[a][b] += w * w * f[a] * f[b];
         }
-        if (tipo) filas.push({ f, rhs, w, tipo, k, res: 0 });
+        if (gps) filas.push({ f, rhs, w });
       };
       let nv = 0, np = 0;
       for (let k = 0; k < tG.length; k++) {
         const x = tG[k] - L;
-        if (x > t0 + cfg.t_min_v && x < tEnd && (!okV || okV[k])) {
+        if (x > t0 + cfg.t_min_v && x < tEnd && okV[k]) {
           const f = new Array(nP).fill(0); for (let j = 1; j <= J; j++) f[j - 1] = hat(j, x);
-          agrega(f, vG[k] - interp1(t, vAcc, x), wv, 'v', k); nv++;
+          agrega(f, vG[k] - en(vAcc, x), wv, true); nv++;
         }
         const xp = tG[k] - Lp;
-        if (conPos && isFin(pG[k]) && xp > t0 + cfg.t_min_p && xp < tEnd && (!okP || okP[k])) {
+        if (conPos && isFin(pG[k]) && xp > t0 + cfg.t_min_p && xp < tEnd && okP[k]) {
           const f = new Array(nP).fill(0); for (let j = 1; j <= J; j++) f[j - 1] = ihat(j, xp);
           f[J] = 1;
-          agrega(f, pG[k] - interp1(t, dAcc, xp), wp, 'p', k); np++;
+          agrega(f, pG[k] - en(dAcc, xp), wp, true); np++;
         }
       }
       if (nv < 3) return null;
-      { const f = new Array(nP).fill(0); f[J] = 1; agrega(f, 0, 1 / cfg.sigma_b, '', -1); }
+      { const f = new Array(nP).fill(0); f[J] = 1; agrega(f, 0, 1 / cfg.sigma_b, false); }
       for (let j = 1; j <= J; j++) {   // segunda diferencia de los nodos (el nodo 0 vale 0; el último, pendiente 0)
         const f = new Array(nP).fill(0);
         if (j > 1) f[j - 2] = 1;
         if (j < J) { f[j - 1] = -2; f[j] = 1; } else f[j - 1] = -1;
-        agrega(f, 0, cfg.suave_nodos, '', -1);
+        agrega(f, 0, cfg.suave_nodos, false);
       }
       const th = resolver(N, y); if (!th) return null;
       let sse = 0;
-      for (const q of filas) { let pr = 0; for (let a = 0; a < nP; a++) pr += q.f[a] * th[a]; q.res = q.rhs - pr; sse += (q.w * q.res) * (q.w * q.res); }
-      return { th, costo: sse / filas.length, filas, nv, np, L };
+      for (const q of filas) { let e = q.rhs; for (let a = 0; a < nP; a++) e -= q.f[a] * th[a]; sse += (q.w * e) * (q.w * e); }
+      return { th, costo: sse / filas.length, nv, np, L };
     }
     function buscar(okV, okP) {
       if (isFin(cfg.latencia_gps_s)) return ajustar(cfg.latencia_gps_s, okV, okP);
-      let mejor = null;
-      for (let L = 0; L <= cfg.latencia_max_s + 1e-9; L += 0.02) {
-        const r = ajustar(Math.round(L * 100) / 100, okV, okP);
-        if (r && (!mejor || r.costo < mejor.costo)) mejor = r;
+      const rs = []; let k = -1;
+      for (let i = 0; i * 0.02 <= cfg.latencia_max_s + 1e-9; i++) {
+        const r = ajustar(Math.round(i * 2) / 100, okV, okP); rs.push(r);
+        if (r && (k < 0 || r.costo < rs[k].costo)) k = i;
       }
-      return mejor;
+      if (k < 0) return null;
+      // el mínimo entre un paso y otro (parábola): sin esto, un redondeo cambia de paso y el tiempo brinca hasta 8 ms
+      const a = rs[k - 1], b = rs[k], c = rs[k + 1];
+      if (!a || !c || a.nv !== b.nv || c.nv !== b.nv) return b;
+      const cur = a.costo - 2 * b.costo + c.costo;
+      const f = cur > 0 ? ajustar(b.L + 0.01 * (a.costo - c.costo) / cur, okV, okP) : null;
+      return f && f.costo <= b.costo ? f : b;
     }
-    let m = buscar(null, null);
+    // lo que le falta al ajuste m para llegar a la lectura k (NaN si esa lectura no toca)
+    const residuo = (m, tipo, k) => {
+      const x = tG[k] - (tipo === 'v' ? m.L : Lp);
+      if (!(x > t0 + (tipo === 'v' ? cfg.t_min_v : cfg.t_min_p) && x < tEnd) || (tipo === 'p' && !(conPos && isFin(pG[k])))) return NaN;
+      let r = tipo === 'v' ? vG[k] - en(vAcc, x) : pG[k] - en(dAcc, x) - m.th[J];
+      for (let j = 1; j <= J; j++) r -= m.th[j - 1] * (tipo === 'v' ? hat(j, x) : ihat(j, x));
+      return r;
+    };
+    const tarde = tG.map(x => x >= t0 + cfg.gps_firme_s);
+    const dos = tG.filter((x, k) => tarde[k] && x < tEnd).length >= 6;     // sin lecturas suficientes después, todas de una vez
+    const firme = tG.map((_, k) => !dos || tarde[k]);
+    let m = buscar(firme, firme);
     if (!m) return null;
-    // lecturas atípicas (saltos del GPS): se quitan y se vuelve a ajustar
+    // lecturas atípicas (GPS pegado, saltos): se quitan y se vuelve a ajustar
     let desc = 0;
-    const okV = tG.map(() => true), okP = tG.map(() => true);
-    for (const tipo of ['v', 'p']) {
-      const rs = m.filas.filter(q => q.tipo === tipo);
-      if (rs.length < 5) continue;
-      const lim = Math.max(tipo === 'v' ? 0.5 : 3.0, 4 * 1.4826 * median(rs.map(q => Math.abs(q.res))));
-      for (const q of rs) if (Math.abs(q.res) > lim) { (tipo === 'v' ? okV : okP)[q.k] = false; desc++; }
+    for (let vuelta = 0; vuelta < (dos ? 2 : 1); vuelta++) {
+      const ok = {}; let nd = 0;
+      for (const tipo of ['v', 'p']) {
+        const r = tG.map((_, k) => Math.abs(residuo(m, tipo, k))), rf = r.filter((x, k) => firme[k] && isFin(x));
+        const lim = rf.length < 5 ? Infinity : Math.max(tipo === 'v' ? 0.5 : 3.0, 4 * 1.4826 * median(rf));
+        const limIni = Math.max(lim, tipo === 'v' ? cfg.lim_ini_v : cfg.lim_ini_p);
+        ok[tipo] = r.map((x, k) => !(x > (firme[k] ? lim : limIni)));
+        nd += ok[tipo].filter(q => !q).length;
+      }
+      const m2 = buscar(ok.v, ok.p); if (!m2) break;
+      m = m2; desc = nd;
     }
-    if (desc) { const m2 = buscar(okV, okP); if (m2) m = m2; else desc = 0; }
     const c = new Float64Array(t.length);
     for (let i = 0; i < t.length; i++) { let q = 0; for (let j = 1; j <= J; j++) q += m.th[j - 1] * hat(j, t[i]); c[i] = q; }
-    return { c, lag: m.L, nodos: m.th.slice(0, J), b: m.th[J], descartadas: desc, nv: m.nv, np: m.np };
+    return { c, lag: m.L, nodos: m.th.slice(0, J), b: m.th[J], costo: m.costo, descartadas: desc, nv: m.nv, np: m.np };
   }
 
   function estimarLatencia(tG, vG, t, vAcc, t0, tLim, lmax, modelo) {
@@ -420,13 +449,56 @@
     return lag;
   }
 
+  /* Con el giroscopio, cada lectura del acelerómetro se pone en la postura que el teléfono tenía en el stage: si se
+   * inclina en su soporte (12° se vieron en la pista), la gravedad ya no se cuela como aceleración.
+   * gyr: {t, a, b, g} = rotationRate alpha, beta, gamma del navegador = giro sobre los ejes x, y, z, en °/s.
+   * Devuelve { A, max } (max: lo más que se inclinó, en grados) o null si el giroscopio no alcanza. */
+  function enderezar(tA, A, gyr, tQ) {
+    const ig = []; for (let i = 0; i < gyr.t.length; i++) if (isFin(gyr.t[i]) && isFin(gyr.a[i]) && isFin(gyr.b[i]) && isFin(gyr.g[i])) ig.push(i);
+    const n = tA.length, tW = ig.map(i => gyr.t[i]);
+    if (tW.length < 50 || tW[0] > tQ - 1.5 || tW[tW.length - 1] < tA[n - 1] - 0.5) return null;
+    // lo que marca estando quieto (su error de cero), para restarlo
+    const rep = []; tW.forEach((x, i) => { if (x >= tQ - 5 && x <= tQ - 2.25) rep.push(i); });
+    if (rep.length < 30) return null;
+    const W = ['a', 'b', 'g'].map(k => ig.map(i => gyr[k][i] * Math.PI / 180));
+    const cero = W.map(w => rep.reduce((s, i) => s + w[i], 0) / rep.length);
+    if (Math.hypot(...cero) > 3 * Math.PI / 180) return null;      // se estaba moviendo
+    const Wi = W.map((w, c) => interpMany(tW, w.map(x => x - cero[c]), tA));
+    const out = [new Array(n), new Array(n), new Array(n)];
+    let q0 = 1, q1 = 0, q2 = 0, q3 = 0, max = 0;                   // giro acumulado (cuaternión)
+    for (let i = 0; i < n; i++) {
+      if (i > 0 && tA[i] > tQ - 2.75) {
+        const h = Math.min(tA[i] - tA[i - 1], 0.25) / 2;
+        const wx = (Wi[0][i] + Wi[0][i - 1]) * h, wy = (Wi[1][i] + Wi[1][i - 1]) * h, wz = (Wi[2][i] + Wi[2][i - 1]) * h;
+        const th = Math.hypot(wx, wy, wz), s = th > 1e-9 ? Math.sin(th / 2) / th : 0.5, c = Math.cos(th / 2);
+        const x = wx * s, y = wy * s, z = wz * s;
+        [q0, q1, q2, q3] = [q0 * c - q1 * x - q2 * y - q3 * z, q0 * x + q1 * c + q2 * z - q3 * y, q0 * y - q1 * z + q2 * c + q3 * x, q0 * z + q1 * y - q2 * x + q3 * c];
+      }
+      const x = A[0][i], y = A[1][i], z = A[2][i];
+      out[0][i] = (1 - 2 * (q2 * q2 + q3 * q3)) * x + 2 * (q1 * q2 - q0 * q3) * y + 2 * (q1 * q3 + q0 * q2) * z;
+      out[1][i] = 2 * (q1 * q2 + q0 * q3) * x + (1 - 2 * (q1 * q1 + q3 * q3)) * y + 2 * (q2 * q3 - q0 * q1) * z;
+      out[2][i] = 2 * (q1 * q3 - q0 * q2) * x + 2 * (q2 * q3 + q0 * q1) * y + (1 - 2 * (q1 * q1 + q2 * q2)) * z;
+      max = Math.max(max, 2 * Math.acos(Math.min(1, Math.abs(q0))) * 180 / Math.PI);
+    }
+    return { A: out, max };
+  }
+
   // ------------------------------------------------------------ procesar
   /**
    * gps: {t:[], v:[], hacc?:[], lat?:[], lon?:[]}
    * acc: {t:[], ax:[], ay:[], az:[]} o null
+   * gyr: {t:[], a:[], b:[], g:[]} (°/s) u omitido: corrige lo que se incline el teléfono en su soporte
    */
-  function procesar(gps, acc, cfgIn) {
+  function procesar(gps, acc, cfgIn, gyr) {
     const cfg = Object.assign(defaultConfig(), cfgIn || {});
+    const R = calcular(gps, acc, cfg, null);
+    if (!cfg.usar_giro || !gyr || !gyr.t || gyr.t.length < 50 || !R.ok) return R;
+    // El giroscopio se usa si el GPS queda explicado igual o mejor; así un sensor con los ejes cambiados no echa a perder nada
+    const Rg = calcular(gps, acc, cfg, gyr);
+    return Rg.ok && isFin(Rg.calidad.giro_max_deg) && !(Rg.calidad.ajuste_gps > Math.max(1.5 * R.calidad.ajuste_gps, 1)) ? Rg : R;
+  }
+
+  function calcular(gps, acc, cfg, gyr) {
     const avisos = [];
     const R = { ok: false, mensaje: '', avisos, cfg };
     const dt = 1 / cfg.fs;
@@ -455,7 +527,7 @@
 
     // 2-4) Acelerómetro
     let usarAcc = !!(cfg.usar_acc && acc && acc.t && acc.t.length >= 20);
-    let ruido = NaN, gvec = [NaN, NaN, NaN], u = [NaN, NaN, NaN], accHz = NaN;
+    let giroMax = NaN, ruido = NaN, gvec = [NaN, NaN, NaN], u = [NaN, NaN, NaN], accHz = NaN;
     let tq, aL, t0, tIni;
     if (usarAcc) {
       let ia = [];
@@ -473,7 +545,7 @@
         usarAcc = false; avisos.push('El acelerómetro no cubre el arranque; se usó solo GPS.');
       }
     }
-    let win;
+    let win, tBusca = tQ - 1;          // desde cuándo se busca el arranque
     if (usarAcc) {
       // ¿reporta en g?
       const pre = []; for (let i = 0; i < tA.length; i++) if (tA[i] <= tQ) pre.push(i);
@@ -482,11 +554,26 @@
         for (let c = 0; c < 3; c++) A[c] = A[c].map(x => x * G0);
         avisos.push('El acelerómetro reportaba en g; se convirtió a m/s².');
       }
+      const E = gyr ? enderezar(tA, A, gyr, tQ) : null;
+      if (E) { A = E.A; giroMax = E.max; }
       tq = range(Math.max(tA[0], tQ - 5), tA[tA.length - 1], dt);
       const k = Math.max(1, Math.round(cfg.suavizado_s * cfg.fs));
       var Af = [0, 1, 2].map(c => movmean(interpMany(tA, A[c], tq), k));
       win = []; for (let i = 0; i < tq.length; i++) if (tq[i] >= tQ - 3 && tq[i] <= tQ - 1) win.push(i);
       if (win.length < 0.3 * cfg.fs) { win = []; for (let i = 0; i < tq.length; i++) if (tq[i] <= tQ - 0.5) win.push(i); }
+      // GPS pegado: si en ese "reposo" el auto ya iba arrancando, el reposo es el tramo más quieto de antes, y el arranque va después
+      const quieto = (a, b) => {
+        const w = []; for (let i = 0; i < tq.length; i++) if (tq[i] >= a && tq[i] <= b) w.push(i);
+        if (w.length < 0.9 * (b - a) * cfg.fs) return null;
+        const g = [0, 1, 2].map(c => median(w.map(i => Af[c][i])));
+        return { w, b, s: Math.sqrt(w.reduce((q, i) => q + (Af[0][i] - g[0]) ** 2 + (Af[1][i] - g[1]) ** 2 + (Af[2][i] - g[2]) ** 2, 0) / w.length) };
+      };
+      const hoy = quieto(tQ - 3, tQ - 1);
+      if (hoy && hoy.s > 1.2) {
+        let mejor = null;
+        for (let j = 0; 1.25 + j * 0.25 <= cfg.busca_antes_s + 1e-9; j++) { const b = tQ - 1.25 - j * 0.25, q = quieto(b - 1.25, b); if (q && (!mejor || q.s < mejor.s)) mejor = q; }
+        if (mejor && hoy.s > 2.5 * mejor.s) { win = mejor.w; tBusca = mejor.b; }
+      }
       if (win.length < 10) { usarAcc = false; avisos.push('No hubo reposo suficiente para calibrar la gravedad; se usó solo GPS.'); }
     }
     if (usarAcc) {
@@ -499,9 +586,9 @@
       if (Math.abs(gn - 9.81) > 1.0) avisos.push(`Gravedad medida rara (${gn.toFixed(2)} m/s²): ¿se movió el teléfono?`);
       const umbral = Math.max(cfg.umbral_mov, 4 * ruido);
       let kPk = -1, pk = -Infinity;
-      for (let i = 0; i < tq.length; i++) if (tq[i] >= tQ - 1 && tq[i] <= tRun && dmag[i] > pk) { pk = dmag[i]; kPk = i; }
+      for (let i = 0; i < tq.length; i++) if (tq[i] >= tBusca && tq[i] <= tRun && dmag[i] > pk) { pk = dmag[i]; kPk = i; }
       // el primer empujón fuerte: después del primer cambio puede haber un pico más alto (vibración, golpe)
-      if (cfg.primer_pico && kPk >= 0) for (let i = 0; i < kPk; i++) if (tq[i] >= tQ - 1 && dmag[i] >= 0.5 * pk) { kPk = i; break; }
+      if (cfg.primer_pico && kPk >= 0) for (let i = 0; i < kPk; i++) if (tq[i] >= tBusca && dmag[i] >= 0.5 * pk) { kPk = i; break; }
       if (kPk < 0 || pk < umbral) {
         usarAcc = false; avisos.push('No se distinguió el arranque en el acelerómetro; se usó solo GPS.');
       } else {
@@ -524,7 +611,7 @@
     }
 
     // 5) Velocidad
-    let t, v, a, lag, metodo, descartadasGps = 0, fusionUsada = '', posUsadas = 0, desfasePos = NaN;
+    let t, v, a, lag, metodo, descartadasGps = 0, fusionUsada = '', posUsadas = 0, desfasePos = NaN, ajusteGps = NaN;
     if (usarAcc) {
       let i0 = 0; while (tq[i0] < tIni) i0++;
       t = tq.slice(i0); a = aL.slice(i0);
@@ -578,7 +665,7 @@
       let c, tcM;
       if (fn) {
         c = fn.c; lag = fn.lag; descartadasGps = fn.descartadas;
-        fusionUsada = 'nodos'; posUsadas = fn.np; desfasePos = fn.b;
+        fusionUsada = 'nodos'; posUsadas = fn.np; desfasePos = fn.b; ajusteGps = fn.costo;
       } else if (modelo && tc.length >= 4) {
         fusionUsada = 'modelo';
         // error = deriva lineal + error de escala (inclinación del auto, eje no perfecto)
@@ -676,6 +763,8 @@
       pos_gps_usadas: posUsadas,
       desfase_pos_m: desfasePos,
       gps_descartadas: descartadasGps,
+      ajuste_gps: ajusteGps,       // qué tan bien cuadra el resultado con el GPS (~1 o menos: bien)
+      giro_max_deg: giroMax,       // lo más que se inclinó el teléfono desde el stage (NaN: sin giroscopio)
       mov_ignorados: prev.n,
       v_max_ignorado_kmh: prev.vmax * 3.6,
       dist_pos_m: NaN,
@@ -766,10 +855,15 @@
     //   incl_salto_deg / incl_yaw_deg: el teléfono se inclina y gira en su soporte al arrancar (con golpe)
     //   vib_corrida: vibración extra del acelerómetro durante la corrida; cuant: resolución del sensor
     //   rapido: auto de arrancones (60 ft en ~1.6 s)
+    //   giro: entrega también el giroscopio (y el auto cabecea con inercia, no de golpe); incl_dur_s: lo que tarda el teléfono en inclinarse
+    //   pista: largo real de la pista entre el oficial (0.984 = medida con pies de 30 cm); mueve los tiempos verdaderos
+    //   gps_pegado_s: hasta cuántos s se queda pegado el GPS al arrancar (S22 Ultra: 1-3 s) antes de brincar
     const o = Object.assign({ gps_hz: 1, lag_gps: 0.25, seed: Date.now() & 0xffff, acc_hz: 60, stage_min: 0.8, stage_max: 3.0,
-      gps_vel_media_s: 0, pos_ruido_m: 1.5, pos_deriva_m: 0, incl_salto_deg: 0, incl_yaw_deg: 0, vib_corrida: 0, cuant: 0, rapido: false }, opts || {});
+      gps_vel_media_s: 0, pos_ruido_m: 1.5, pos_deriva_m: 0, incl_salto_deg: 0, incl_yaw_deg: 0, vib_corrida: 0, cuant: 0, rapido: false,
+      giro: false, giro_ruido: 1.5, giro_sesgo: 0.08, giro_escala: 0.01, incl_dur_s: 0.05, gps_pegado_s: 0, pista: 1 }, opts || {});
     const rnd = mulberry32(o.seed);
-    const randn = () => { let u = 0, w = 0; while (!u) u = rnd(); w = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
+    const normal = (r) => () => { let u = 0, w = 0; while (!u) u = r(); w = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * w); };
+    const randn = normal(rnd);        // lo agregado después usa su propio azar, para que las sesiones de antes salgan iguales
     const dtS = 0.002, tMax = 90;
     let aT = 4.5 + 2.5 * rnd(), Pm = 90 + 90 * rnd(); const k = 3.5e-4, cr = 0.15;
     if (o.rapido) { aT = 9 + 4 * (aT - 4.5) / 2.5; Pm = 170 + 130 * (Pm - 90) / 90; }
@@ -810,18 +904,23 @@
     const xL = interp1(ts, xs, tPre);
     const xr = xs.map(q => q - xL);
     const ro = 0.3048, tRo = cruce(ts, xr, ro);
-    const D = defaultConfig().hitos.map(h => h[1]);
+    const D = defaultConfig().hitos.map(h => h[1] * o.pista);
     const verdad = { t_arranque: tPre, t_ro_abs: tRo, t_hitos: D.map(Dj => cruce(ts, xr, Dj) - tRo), t_hitos_sin_ro: D.map(Dj => cruce(ts, xr, Dj) - tPre) };
 
     // GPS
     const gps = { t: [], v: [], hacc: [], lat: [], lon: [] };
     const rumbo = 2 * Math.PI * rnd(), lat0 = 28.6, lon0 = -106.1, mG = mPorGrado(lat0), derP = [0, 0];
+    const rP2 = mulberry32(o.seed + 424242), pega = o.gps_pegado_s * rP2(), pV = 0.15 + 0.35 * rP2(), pP = 0.2 + 0.4 * rP2(), pAtras = 3 * rP2();
     for (let tg = 1 + rnd() / o.gps_hz; tg < T; tg += 1 / o.gps_hz) {
       const vt = o.gps_vel_media_s > 0
         ? (interp1(ts, xs, tg - o.lag_gps) - interp1(ts, xs, tg - o.lag_gps - o.gps_vel_media_s)) / o.gps_vel_media_s
         : interp1(ts, vs, tg - o.lag_gps);
       let vg = vt < 0.05 ? 0.15 * Math.abs(randn()) : Math.max(vt + 0.12 * randn(), 0);
-      const xg = interp1(ts, xs, tg);
+      let xg = interp1(ts, xs, tg);
+      if (pega > 0 && tg > tPre) {
+        if (tg - tPre < pega) { vg *= pV; xg = xL + (xg - xL) * pP; }
+        else { const q = Math.exp(-(tg - tPre - pega) / 0.8); vg *= 1 - 0.15 * q; xg -= pAtras * q; }
+      }
       gps.t.push(tg); gps.v.push(vg); gps.hacc.push(4);
       const rP = [o.pos_ruido_m * randn(), o.pos_ruido_m * randn()];
       if (o.pos_deriva_m > 0) for (let i = 0; i < 2; i++) derP[i] += o.pos_deriva_m * Math.sqrt(1 / o.gps_hz) * randn();
@@ -846,11 +945,29 @@
       slip = { p: (0.3 + 0.7 * rnd()) * o.incl_salto_deg * Math.PI / 180 * (rnd() < 0.8 ? 1 : -1), y: (rnd() - 0.5) * 2 * o.incl_yaw_deg * Math.PI / 180,
         t1: tPre + 0.1 + 0.2 * rnd(), t2: tPre + 3 + 5 * rnd(), queda: 0.6 * rnd() };
     }
+    const cuantoSlip = (ta) => [Math.min(1, (ta - slip.t1) / o.incl_dur_s), ta > slip.t2 ? 1 - (1 - slip.queda) * Math.min(1, (ta - slip.t2) / 1.5) : 1];
+    let aCab = as, gyr = null, giroEn = null;
+    if (o.giro) {
+      aCab = new Float64Array(as.length); const wn = 2 * Math.PI * 1.6;        // suspensión: 1.6 Hz, amortiguada a la mitad
+      for (let i = 1, p = 0, q = 0; i < as.length; i++) { q += (wn * wn * (as[i] - p) - wn * q) * dtS; p += q * dtS; aCab[i] = p; }
+      gyr = { t: [], a: [], b: [], g: [] };
+      const rn = normal(mulberry32(o.seed + 777777)), ses = [0, 1, 2].map(() => o.giro_sesgo * rn()), esc = [0, 1, 2].map(() => 1 + o.giro_escala * rn());
+      const cabeceo = (q) => [[Math.cos(q), 0, -Math.sin(q)], [0, 1, 0], [Math.sin(q), 0, Math.cos(q)]];
+      const postura = (ta) => {                // del nivel del piso a los ejes del teléfono (los mismos giros que f, abajo)
+        let fp = 0, fy = 0; if (slip && ta > slip.t1) { const [sube, cede] = cuantoSlip(ta); fp = slip.p * sube * cede; fy = slip.y * sube; }
+        return mm(Rm, mm(cabeceo(fp), mm([[Math.cos(fy), Math.sin(fy), 0], [-Math.sin(fy), Math.cos(fy), 0], [0, 0, 1]], cabeceo(pitch * interp1(ts, aCab, ta)))));
+      };
+      giroEn = (ta) => {
+        const M2 = postura(ta + 0.002), D = mm(postura(ta - 0.002), M2[0].map((_, j) => M2.map(r => r[j]))), k = 180 / Math.PI / 0.008;
+        return [D[2][1] - D[1][2], D[0][2] - D[2][0], D[1][0] - D[0][1]].map((x, i) => Math.round((x * k * esc[i] + ses[i] + o.giro_ruido * (ta >= tPre ? 2 : 1) * rn()) * 10) / 10);
+      };
+    }
     for (let ta = 0; ta <= T; ta += 1 / o.acc_hz) {
-      const aLv = interp1(ts, as, ta), th = pitch * aLv;
-      let f = [aLv - G0 * Math.sin(th) + (ta >= tPre ? pend : 0), 0.15 * randn(), G0 * Math.cos(th)];
+      if (gyr) { const w = giroEn(ta); gyr.t.push(ta); gyr.a.push(w[0]); gyr.b.push(w[1]); gyr.g.push(w[2]); }
+      const aLv = interp1(ts, as, ta), th = pitch * (o.giro ? interp1(ts, aCab, ta) : aLv);
+      let f = [(o.giro ? aLv * Math.cos(th) : aLv) - G0 * Math.sin(th) + (ta >= tPre ? pend : 0), 0.15 * randn(), G0 * Math.cos(th) + (o.giro ? aLv * Math.sin(th) : 0)];
       if (slip && ta > slip.t1) {
-        const sube = Math.min(1, (ta - slip.t1) / 0.05), cede = ta > slip.t2 ? 1 - (1 - slip.queda) * Math.min(1, (ta - slip.t2) / 1.5) : 1;
+        const [sube, cede] = cuantoSlip(ta);
         const fp = slip.p * sube * cede, fy = slip.y * sube;
         const x1 = f[0] * Math.cos(fy) + f[1] * Math.sin(fy), y1 = -f[0] * Math.sin(fy) + f[1] * Math.cos(fy);
         f = [x1 * Math.cos(fp) - f[2] * Math.sin(fp), y1, x1 * Math.sin(fp) + f[2] * Math.cos(fp)];
@@ -866,7 +983,7 @@
       if (o.cuant > 0) for (let i = 0; i < 3; i++) out[i] = Math.round(out[i] / o.cuant) * o.cuant;
       acc.t.push(ta); acc.ax.push(out[0]); acc.ay.push(out[1]); acc.az.push(out[2]);
     }
-    return { gps, acc, verdad };
+    return { gps, acc, gyr, verdad };
   }
 
   const api = { defaultConfig, procesar, DetectorVivo, simularSesion, cruce, interp1, haversine, G0 };

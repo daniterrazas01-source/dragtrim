@@ -26,6 +26,13 @@ if isfile(fa)
     accd = struct('t', A.t_s, 'a', [A.ax A.ay A.az]);
 end
 
+gyr = [];
+fw = ['drag_raw_gyro_' sello '.csv'];              % giroscopio (solo lo trae la app)
+if isfile(fw)
+    W = readtable(fw);
+    gyr = struct('t', W.t_s, 'w', [W.alpha_dps W.beta_dps W.gamma_dps]);
+end
+
 fm = ['drag_raw_meta_' sello '.json'];
 if isfile(fm)
     meta = jsondecode(fileread(fm));
@@ -35,5 +42,5 @@ if isfile(fm)
     end
 end
 
-R = drag_procesar(gps, accd, cfg);
+R = drag_procesar(gps, accd, cfg, gyr);
 drag_reporte(R, true);

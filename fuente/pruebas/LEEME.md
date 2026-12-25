@@ -9,12 +9,12 @@ cd fuente/pruebas
 node mc.js          # Monte Carlo del algoritmo (detección en vivo + errores por hito)
 node inicio.js '[{}]'   # precisión del punto inicial (acepta variantes de cfg en JSON)
 node spike.js       # robustez ante saltos del GPS
-node real.js        # condiciones "como en la pista" (velocidad GPS promediada, vibración, teléfono que se inclina): nodos (v2.4) contra modelo (v2.3)
-bash octave/igual.sh  # la app contra drag_procesar.m en Octave (si falta: apt-get update && apt-get install -y --no-install-recommends octave)
+node real.js        # condiciones "como en la pista" (velocidad GPS promediada, vibración, teléfono que se inclina, GPS pegado): con y sin giroscopio, contra modelo (v2.3)
+bash octave/igual.sh  # la app contra drag_procesar.m con Octave, o con mini_matlab.js si no está instalado
 python3 uitest.py demo   # app completa en Chromium headless (corrida simulada, historial, exportar, recalcular)
 python3 uitest.py real   # igual, pero con GPS/acelerómetro falsos a través de las APIs del navegador
 node ticket_qr_test.js   # la corrida en QR: que salga igual a como entró, repartir y juntar, partes que faltan o dañadas
-python3 ticket_qr_test.py   # el QR del ticket de punta a punta: la app → fotos falsas (foto_falsa.py) → leer_qr.js → los mismos tiempos (~80 s)
+python3 ticket_qr_test.py   # el QR del ticket de punta a punta: la app → fotos falsas (foto_falsa.py) → leer_qr.js → los mismos tiempos (~2 min)
 python3 pt_test.py       # simulador de semáforo (tiempos, rojas, 1 vs 1)
 python3 pt_tocar_test.py # Práctica con "Tocar": pre-stage, stage, salida (y que el árbol espere al 2.º toque)
 node calc.js             # calculadora: hoja exacta vs LibreOffice (datos/rooster_vectores.json) + app

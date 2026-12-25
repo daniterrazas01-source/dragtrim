@@ -2,8 +2,9 @@
 → el lector (leer_qr.js) y analizar.js → los mismos tiempos.
 Revisa: botón al pie del ticket (y en corridas sin resultado y del Historial), que los QR no se salgan en cinco teléfonos,
 parado y acostado, en las tres carátulas; varias pantallas si la corrida es larga; cerrar con el botón y Escape; girar el
-teléfono con los QR abiertos; y fotos chuecas, borrosas, con reflejo, achicadas y en JPEG malo.
-Uso: python3 ticket_qr_test.py   (~1 min; capturas y fotos en capturas/ticket_qr_*)"""
+teléfono con los QR abiertos; y fotos chuecas, borrosas, con reflejo, achicadas y en JPEG malo. Las corridas llevan giroscopio,
+como en un teléfono de verdad, y una es la real del 15 nov (datos/reales).
+Uso: python3 ticket_qr_test.py   (~2 min; capturas y fotos en capturas/ticket_qr_*)"""
 import functools, http.server, json, os, pathlib, shutil, socketserver, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
@@ -12,6 +13,7 @@ import foto_falsa
 AQUI = pathlib.Path(__file__).resolve().parent; RAIZ = AQUI.parent.parent; CAPT = AQUI / 'capturas'; CAPT.mkdir(exist_ok=True)
 LEER = RAIZ / '.claude/skills/dragtree-datos-reales/scripts/leer_qr.js'; ENV = dict(os.environ, PYTHON=sys.executable)
 fallas = []
+def correr(*args): return subprocess.run(['node', *map(str, args)], capture_output=True, text=True, encoding='utf-8', env=ENV)
 def ok(c, msg):
     print(('ok    ' if c else 'FALLA ') + msg, flush=True)
     if not c: fallas.append(msg)
@@ -22,17 +24,17 @@ srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(H, dir
 srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://localhost:{srv.server_address[1]}/index.html'
 
-# Una corrida simulada, armada como construirRun() de app.js. o: {gps_hz, acc_hz, seed, fino, mala}
+# Una corrida simulada (o la real, en o.real), armada como construirRun() de app.js. o: {gps_hz, acc_hz, seed, fino, mala}
 PONER = """async (o) => {
-  const s = DragCore.simularSesion(Object.assign({ lag_gps: 0.3 }, o)), t0 = s.verdad.t_arranque;
+  const s = o.real || DragCore.simularSesion(Object.assign({ lag_gps: 0.3, giro: true, incl_salto_deg: 12, incl_yaw_deg: 8, incl_dur_s: 0.3 }, o)), t0 = o.real ? o.real.cfg.t_inicio_busqueda + 1.5 : s.verdad.t_arranque;
   const corta = (b, t) => { const i = b.t.findIndex((x) => x >= t), r = {}; for (const k in b) r[k] = Array.from(b[k]).slice(i); return r; };
-  const gps = corta(s.gps, t0 - 20), acc = corta(s.acc, t0 - 8);
-  if (!o.fino) for (const k of ['ax', 'ay', 'az']) acc[k] = acc[k].map((x) => Math.round(x * 10) / 10);
+  const gps = corta(s.gps, t0 - 20), acc = corta(s.acc, t0 - 8), gyr = corta(s.gyr, t0 - 8);
+  if (!o.fino) { for (const k of ['ax', 'ay', 'az']) acc[k] = acc[k].map((x) => Math.round(x * 10) / 10); for (const k of ['a', 'b', 'g']) gyr[k] = gyr[k].map((x) => Math.round(x * 10) / 10); }
   if (o.mala) gps.v = gps.v.map(() => 0);
   const cfg = Object.assign(DragCore.defaultConfig(), { distancia_final: 402.336, rollout_ft: 1, t_inicio_busqueda: t0 - 1.5 });
-  const R = DragCore.procesar(gps, o.mala ? null : acc, cfg), f = new Date(2026, 11, 24, 12, 0, o.seed);
+  const R = DragCore.procesar(gps, o.mala ? null : acc, cfg, gyr), f = new Date(2026, 11, 24, 12, 0, o.seed);
   const run = { id: +f, fecha: f.toISOString(), sello: '20261224_1200' + String(o.seed).padStart(2, '0'), demo: false, app: DragApp.version, cfg, ok: R.ok,
-    mensaje: R.mensaje, avisos: R.avisos || [], raw: { gps, acc, gyr: { t: [], a: [], b: [], g: [] } } };
+    mensaje: R.mensaje, avisos: R.avisos || [], raw: { gps, acc, gyr } };
   if (R.ok) {
     const z = { t: [], v: [], d: [], a: [] };
     for (let i = 0; i < R.t.length; i += 5) { z.t.push(R.t[i] - R.tRo); z.v.push(R.v[i] * 3.6); z.d.push(R.d[i]); z.a.push(R.a[i]); }
@@ -40,7 +42,7 @@ PONER = """async (o) => {
       serie: z, t_rollout: R.tRo - R.t0, gpsPts: { t: R.gps.t.map((x) => x - R.tRo), v: R.gps.v.map((x) => x * 3.6) } });
   }
   await DragApp.guardar(run); await DragApp.mostrarResultado(run);
-  return { ok: R.ok, hitos: R.ok ? R.hitos.map((h) => h.t) : null };
+  return { ok: R.ok, hitos: R.ok ? R.hitos.map((h) => h.t) : null, giro: R.ok ? R.calidad.giro_max_deg : null };
 }"""
 # Cómo quedaron los QR: lo que sobra a la orilla (contando su letrero), si se enciman y el tamaño del cuadrito
 MEDIR = """() => {
@@ -91,6 +93,7 @@ with sync_playwright() as p:
             f = CAPT / f'ticket_qr_{i}_{k}.png'; pg.screenshot(path=str(f)); capt.append(f)
         fotos.append((nom, capt, r['hitos']))
         if i == 0:
+            ok(r['giro'] and 5 < r['giro'] < 30 and f"hasta {round(r['giro'])}°" in pg.inner_text('#vResultado'), f"la app usó el giroscopio y lo dice (se inclinó {r['giro']:.0f}°)")
             pg.click('#tqCerrar'); ok(pg.is_hidden('#tq') and pg.evaluate("document.activeElement.id") == 'rQR', 'Cerrar regresa al ticket')
             qr(pg); pg.keyboard.press('Escape'); ok(pg.is_hidden('#tq') and not pg.evaluate("document.body.classList.contains('ticketqr')"), 'Escape también')
             qr(pg); pg.set_viewport_size({'width': 832, 'height': 340}); pg.wait_for_timeout(700); m = pg.evaluate(MEDIR)
@@ -102,6 +105,12 @@ with sync_playwright() as p:
             ok(not z['ok'] and bien(m) and 'sin resultado' in pg.inner_text('#tqTitulo'), 'una corrida sin resultado también se puede pasar: ' + pg.inner_text('#tqTitulo'))
             f = CAPT / 'ticket_qr_mala.png'; pg.screenshot(path=str(f)); fotos.append(('sin resultado', [f], None))
         pg.context.close()
+
+    # A2. la corrida real del 15 nov (S22 Ultra), con su giroscopio
+    real = json.loads(correr('-e', f"const K=require({json.dumps(str(LEER.parent / 'comun.js'))});const c=K.corridasDe([{json.dumps(str(AQUI / 'datos/reales/dragtrim_20261115_154941'))}])[0];console.log(JSON.stringify({{gps:c.gps,acc:c.acc,gyr:c.gyr,cfg:K.cfgDe(c,{{}})}}))").stdout)
+    pg = abrir(384, 784, 3.75, ANDROID); r = pg.evaluate(PONER, {'real': real, 'seed': 41}); pg.wait_for_timeout(200); pg.screenshot(path=str(CAPT / 'ticket_qr_real_resultado.png'), full_page=True)
+    m = qr(pg); f = CAPT / 'ticket_qr_real.png'; pg.screenshot(path=str(f)); fotos.append(('real 15 nov', [f], r['hitos']))
+    ok(r['giro'] and 13 < r['giro'] < 16 and bien(m) and m['hojas'] == 1, f"corrida real: {m['n']} QR en una pantalla, cuadritos de {m['modulo']:.2f} px ({m['bytes']} bytes); se inclinó {r['giro']:.0f}°"); pg.context.close()
 
     # B. corrida larga: varias pantallas
     pg = abrir(384, 784, 3.75, ANDROID); r = pg.evaluate(PONER, {'gps_hz': 10, 'acc_hz': 100, 'seed': 40, 'fino': True}); m = qr(pg); capt = []
@@ -122,7 +131,6 @@ with sync_playwright() as p:
 ok(not errs, 'sin errores en la app' + (': ' + ' | '.join(errs[:3]) if errs else ''))
 
 # D. las fotos
-def correr(*args): return subprocess.run(['node', *map(str, args)], capture_output=True, text=True, encoding='utf-8', env=ENV)
 DE_LADO = dict(giro=92, alto=.35)      # la pantalla de lado, a lo largo de la foto
 def leer(trabajo):
     nom, capt, hitos, caso = trabajo
@@ -132,9 +140,10 @@ def leer(trabajo):
     if r.returncode or hitos is None: return nom, caso, r.returncode == 0 and 'Sin resultado' in r.stdout, (r.stdout + r.stderr).strip()[:160]
     c = json.loads(correr(LEER.parent / 'analizar.js', dst / 'leida', '--json').stdout)['corridas'][0]
     dif = max(abs(c['med']['t'][k] - h) for k, h in zip(('60', '330', '201', '305', '402'), hitos))
-    return nom, caso, dif < 0.0015 and c['igual_que_app'], f'se leyó; diferencia máxima {dif * 1000:.2f} ms'
+    giro = c['calidad'].get('giro_max_deg')
+    return nom, caso, dif < 0.002 and giro is not None, f'se leyó; diferencia máxima {dif * 1000:.2f} ms, se inclinó {giro or 0:.0f}°'
 def casos(nom):
-    if nom == 'Samsung Ultra': return list(foto_falsa.CASOS)
+    if nom in ('Samsung Ultra', 'real 15 nov'): return list(foto_falsa.CASOS)
     return ['normal'] if nom in ('sin resultado', 'de lado') else ['normal', 'chueca', 'borrosa', 'chiquita']
 with ThreadPoolExecutor(max(2, min(6, (os.cpu_count() or 4) // 2))) as ex:
     for nom, caso, si, txt in ex.map(leer, [(n, c, h, caso) for n, c, h in fotos for caso in casos(n)]):

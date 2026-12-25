@@ -3,7 +3,7 @@ function cfg = drag_config()
 %   Después de cambiar algo puedes recalcular una corrida guardada con
 %   drag_reprocesar.m sin volver a salir a la pista.
 
-cfg.version = 'v2.4';
+cfg.version = 'v2.5';
 
 % --- Cronometraje ---
 cfg.rollout_ft      = 1.0;      % 1 ft = estándar de pista (NHRA). 0 = sin rollout
@@ -45,9 +45,14 @@ cfg.sigma_p        = 1.5;   % 'nodos': error típico de la posición GPS a lo la
 cfg.sigma_b        = 2.0;   % 'nodos': cuánto puede estar corrida la posición de reposo (m)
 cfg.t_min_v        = 0.3;   % 'nodos': s después del arranque desde donde cuenta la velocidad GPS
 cfg.t_min_p        = 0.2;   % 'nodos': lo mismo para la posición
+cfg.gps_firme_s    = 3.0;   % 'nodos': en los primeros s el GPS se puede quedar pegado; esas lecturas cuentan solo si
+cfg.lim_ini_v      = 1.5;   %          cuadran con las demás: velocidad a menos de esto (m/s)
+cfg.lim_ini_p      = 3.0;   %          y posición a menos de esto (m)
 cfg.latencia_pos_s = 0;     % s de retraso de la posición GPS (normalmente llega a tiempo)
 cfg.lateral_max_m  = 15;    % m: si el recorrido se sale más que esto de una recta, no se usa la posición
 cfg.peso_residuo   = 0.5;   % en 'modelo': cuánto del residuo de cada lectura GPS se agrega
+cfg.usar_giro      = true;  % enderezar el acelerómetro con el giroscopio (si se da)
+cfg.busca_antes_s  = 2.5;   % s: si el GPS se pega y avisa tarde, hasta cuánto antes de su última lectura quieta se busca el arranque
 cfg.primer_pico    = true;  % el arranque se busca en el primer empujón fuerte (no en el mayor)
 
 % --- Punto inicial (instante de arranque) ---

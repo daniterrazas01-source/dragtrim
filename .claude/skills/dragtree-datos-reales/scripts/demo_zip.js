@@ -3,7 +3,8 @@
  * y un boleta.txt con los tiempos verdaderos del simulador (rollout real de 1 ft).
  * Sirve para probar analizar.js / calibrar.js sin datos reales.
  *
- *   node demo_zip.js <carpeta_salida> [--n 4] [--seed 100] [--lag 0.9] [--rollout_app 0.5] [--dist 402]
+ *   node demo_zip.js <carpeta_salida> [--n 4] [--seed 100] [--lag 0.9] [--rollout_app 0.5] [--dist 402] [--pista 1]
+ *   --pista 0.984: como si la pista estuviera medida con pies de 30 cm. --real: vibración, teléfono que se inclina, GPS pegado y giroscopio.
  *
  * Cada corrida queda en <carpeta_salida>/<sello>/ con dragtrim_<sello>.zip y boleta.txt.
  */
@@ -53,7 +54,7 @@ const csv = (cols, b) => {
 
 fs.mkdirSync(salida, { recursive: true });
 for (let n = 0; n < N; n++) {
-  const s = C.simularSesion({ gps_hz: 1, lag_gps: lag, seed: seed0 + n, acc_hz: 60 });
+  const s = C.simularSesion(Object.assign({ gps_hz: 1, lag_gps: lag, seed: seed0 + n, acc_hz: 60, pista: Number(a.pista || 1) }, a.real ? { giro: true, gps_vel_media_s: 1, pos_ruido_m: 0.4, pos_deriva_m: 0.15, vib_corrida: 1.8, cuant: 0.1, rapido: true, incl_salto_deg: 12, incl_yaw_deg: 12, incl_dur_s: 0.3, gps_pegado_s: 3 } : {}));
   // como la app: detector en vivo, recorte de los buffers y procesar con t_inicio_busqueda
   const det = new C.DetectorVivo({ distancia_final: dist });
   let tArr = NaN, tFin = Infinity;
@@ -66,15 +67,16 @@ for (let n = 0; n < N; n++) {
     const i = b.t.findIndex((x) => x >= desde), j = b.t.findIndex((x) => x > tFin);
     const o = {}; for (const k of Object.keys(b)) o[k] = i < 0 ? [] : b[k].slice(i, j < 0 ? undefined : j); return o;
   };
-  const g = corta(s.gps, tArr - 20), ac = corta(s.acc, tArr - 8);
+  const g = corta(s.gps, tArr - 20), ac = corta(s.acc, tArr - 8), gy = s.gyr && corta(s.gyr, tArr - 8);
   const cfg = { distancia_final: dist, rollout_ft: rolloutApp, t_inicio_busqueda: tArr - 0.5 };
-  const R = C.procesar(g, ac, cfg);
+  const R = C.procesar(g, ac, cfg, gy);
   const st = `20260101_${String(120000 + n).padStart(6, '0')}`;
   const files = [
     { name: `drag_raw_gps_${st}.csv`, text: csv({ t: 't_s', lat: 'lat', lon: 'lon', v: 'v_mps', hacc: 'hacc_m' }, g) },
     { name: `drag_raw_acc_${st}.csv`, text: csv({ t: 't_s', ax: 'ax', ay: 'ay', az: 'az' }, ac) },
     { name: `drag_raw_meta_${st}.json`, text: JSON.stringify({ version: 'app demo_zip', distancia_final: dist, t_inicio_busqueda: cfg.t_inicio_busqueda, rollout_ft: rolloutApp, simulada: true }) },
   ];
+  if (gy) files.push({ name: `drag_raw_gyro_${st}.csv`, text: csv({ t: 't_s', a: 'alpha_dps', b: 'beta_dps', g: 'gamma_dps' }, gy) });
   if (R.ok) {
     const r = {};
     const hk = { '60 ft': ['t_60ft', 'v_60ft'], '330 ft': ['t_101m', 'v_101m'], '1/8 mi': ['t_201m', 'v_201m'], '1000 ft': ['t_305m', 'v_305m'], '1/4 mi': ['t_1_4mi', 'v_1_4mi'] };

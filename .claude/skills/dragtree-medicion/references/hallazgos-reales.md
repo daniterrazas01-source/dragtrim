@@ -48,7 +48,7 @@ RT 0.769 (carril izquierdo; el derecho dio roja).
 
 1. **El teléfono se movió al arrancar.** Iba suelto, sin soporte (lo confirmó Daniel; para la siguiente lo
    pondrá en uno). A 0.22 s del arranque hay un golpe (una muestra
-   de 34 m/s²), el giroscopio marca ~12° de giro sobre la vertical y desde ahí el acelerómetro marca
+   de 34 m/s²), el giroscopio marca ~12° (es inclinación, no giro sobre la vertical: ver 25 dic) y desde ahí el acelerómetro marca
    ~25 % menos empuje que el GPS: integrando solo el acelerómetro el auto llega a 139 km/h, y el GPS
    dice 185. La parte "vertical" sube +1 m/s² mientras el auto acelera: las dos cosas cuadran con el
    teléfono inclinado ~10° (la punta hacia abajo) entre 1 y 5 s, y ~4° después. El tamaño de la fuerza
@@ -98,12 +98,34 @@ bien. Si varían 0.05 s o más, esa corrida sirve menos para calibrar.
 Sin acelerómetro ("Solo GPS") el retraso del GPS no se puede medir: el cruce del rollout sale ~0.3 s tarde (la reacción en Race
 1 vs 1), aunque el 1/4 falla poco (22–41 ms típico).
 
+## El giroscopio y el GPS pegado (25 dic 2026, algoritmo v2.5)
+
+Daniel mandó las fotos de los QR de las tres corridas del 15 nov (los QR funcionan con fotos de verdad, y se leen aun
+achicadas al 60 %). Dos no estaban en el proyecto y no tienen boleta:
+
+| Corrida | Datos | App ese día | v2.4, rollout 1 | **v2.5, rollout 1** | Boleta |
+|---|---|---|---|---|---|
+| 1:25 p.m. (`20261115_132548`) | QR, sin giroscopio | 11.384 | 1.619 / 7.224 / 11.313 | 1.640 / 7.331 / 11.432 | — |
+| 3:49 p.m. (`20261115_154941`) | zip, con giroscopio | 11.562 | 1.548 / 7.378 / 11.494 | 1.579 / 7.369 / 11.499 | 1.606 / 7.337 / 11.385 |
+| 5:19 p.m. (`20261115_171925`) | QR, sin giroscopio | 11.473 | 1.565 / 7.213 / 11.395 | 1.578 / 7.308 / 11.489 | — |
+
+1. **El GPS se queda pegado 1–3 s al arrancar** y luego brinca (en la de 5:19, 2.7 s y un brinco de ~40 m), distinto en cada
+   corrida. Era la causa principal de que la app variara: esas lecturas jalaban el ajuste. La v2.5 ajusta primero sin ellas y
+   después acepta las que cuadran. También retrasaba la búsqueda del arranque (hasta 0.45 s de error en 60 ft, en simulación).
+2. **El giroscopio sí sirve para medir.** `alpha, beta, gamma` de `rotationRate` son los giros sobre x, y, z (la nota de noviembre
+   los tomó por giro sobre la vertical). En la de 3:49, sin mirar la boleta: integrando solo el acelerómetro hasta los 5 s, la
+   velocidad queda a ≤5 km/h del GPS, y la velocidad vertical, que debe ser 0, baja de 27 a ~1 km/h.
+   El ajuste con el GPS mejora de 1.13 a 0.19.
+3. **Precisión de la hora:** en las tres, las lecturas vienen cada 1.000 s (±5 ms); la hora del GPS no es el problema en el S22.
+4. Las dos correcciones se eligieron con simulación y con el GPS, no con la boleta. **Con una sola boleta con giroscopio, la
+   mejora real está vista, no demostrada.** El +0.11 del 1/4 no lo quita: sigue apuntando al largo de la pista.
+5. El retraso del GPS se buscaba a saltos de 0.02 s, y un redondeo mínimo movía el resultado hasta 8 ms; ahora se afina.
+
 ## Qué falta
 
 - Confirmar el largo de la pista (del haz de stage a la meta) y juntar más boletas; si mide 396 m, un ajuste de "pista" en
   la app.
-- `calibrar.js` todavía busca rollout × retraso fijo de la velocidad. Con la v2.4, que también usa la posición, lo que toca
-  calibrar es rollout y escala de la pista.
+- Las ~10 pasadas con boleta que Daniel piensa dar en su próximo evento: con eso `calibrar.js` decide rollout y largo de la pista.
 - A Daniel se le recomendó rollout 1.0 (o 0.8) en vez de 0, y soporte firme.
 
 ## Calibrar con boleta (función acordada para la app)

@@ -28,7 +28,7 @@ if (boletaCli && corridas.length > 1) console.error('Aviso: --boleta se aplica a
 
 function procesarCon(corrida, cambios) {
   const cfg = K.cfgDe(corrida, Object.assign({}, extra, cambios));
-  return { R: C.procesar(corrida.gps, corrida.acc, cfg), cfg };
+  return { R: C.procesar(corrida.gps, corrida.acc, cfg, corrida.gyr), cfg };
 }
 
 const salidaJson = [];
@@ -46,7 +46,7 @@ for (const c of corridas) {
     console.log(`\n== Corrida ${c.sello}   (${c.carpeta})`);
     const g = c.gps, n = g.t.length;
     const dur = n ? g.t[n - 1] - g.t[0] : 0;
-    console.log(`Datos: GPS ${n} lecturas en ${dur.toFixed(0)} s` + (c.acc ? ` | acelerómetro ${c.acc.t.length} muestras` : ' | SIN acelerómetro') +
+    console.log(`Datos: GPS ${n} lecturas en ${dur.toFixed(0)} s` + (c.acc ? ` | acelerómetro ${c.acc.t.length} muestras` : ' | SIN acelerómetro') + (c.gyr ? ` | giroscopio ${c.gyr.t.length}` : ' | sin giroscopio') +
       ` | ${cfg.distancia_final && cfg.distancia_final < 300 ? '1/8' : '1/4'} de milla | rollout ${cfg.rollout_ft ?? 1} ft` +
       (c.meta.version ? ` | ${c.meta.version}` : '') + (c.meta.simulada ? ' | SIMULADA' : ''));
   }
@@ -76,7 +76,8 @@ for (const c of corridas) {
     console.log(`Calidad: ${q.metodo}, GPS ${f1(q.gps_hz)} Hz (precisión ${isFin(q.hacc_mediana_m) ? q.hacc_mediana_m.toFixed(0) + ' m' : '—'}), ` +
       `acel. ${isFin(q.acc_hz) ? q.acc_hz.toFixed(0) + ' Hz' : '—'}, ruido en reposo ${isFin(q.ruido_reposo) ? q.ruido_reposo.toFixed(2) + ' m/s²' : '—'}, ` +
       `g ${isFin(q.g_medida) ? q.g_medida.toFixed(2) : '—'}, retraso GPS ${f3(q.latencia_gps_s)} s${isFin(cfg.latencia_gps_s) ? ' (fijo)' : ' (estimado)'}, ` +
-      `GPS descartadas ${q.gps_descartadas}` +
+      `GPS descartadas ${q.gps_descartadas}, ajuste con el GPS ${isFin(q.ajuste_gps) ? q.ajuste_gps.toFixed(2) : '—'}` +
+      (isFin(q.giro_max_deg) ? `, el teléfono se inclinó hasta ${q.giro_max_deg.toFixed(0)}° (corregido)` : '') +
       (q.fusion ? `, fusión ${q.fusion}${q.fusion === 'nodos' ? ` (posiciones GPS usadas ${q.pos_gps_usadas}, desfase ${isFin(q.desfase_pos_m) ? q.desfase_pos_m.toFixed(1) + ' m' : '—'})` : ''}` : ''));
     console.log(`Distancia: integrada ${f1(q.dist_integrada_m)} m vs posición GPS ${f1(q.dist_pos_m)} m | pico ${f3(R.est.a_max_g)} g | ` +
       `del primer movimiento al rollout ${f3(R.tRo - R.t0)} s`);

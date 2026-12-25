@@ -126,6 +126,9 @@ function corridasDe(rutas) {
     } else if ((m = /^drag_raw_acc_(\d{8}_\d{6})\.csv$/.exec(f.nombre))) {
       const c = leerCsv(txt());
       de(m[1], f.carpeta).acc = { t: c.t_s, ax: c.ax, ay: c.ay, az: c.az };
+    } else if ((m = /^drag_raw_gyro_(\d{8}_\d{6})\.csv$/.exec(f.nombre))) {
+      const c = leerCsv(txt());
+      de(m[1], f.carpeta).gyr = { t: c.t_s, a: c.alpha_dps, b: c.beta_dps, g: c.gamma_dps };
     } else if ((m = /^drag_raw_meta_(\d{8}_\d{6})\.json$/.exec(f.nombre))) {
       try { de(m[1], f.carpeta).meta = JSON.parse(txt()); } catch (e) { de(m[1], f.carpeta).meta = {}; }
     } else if ((m = /^DRAGPACK_\w*?_?(\d{8}_\d{6})\.txt$/.exec(f.nombre))) {
@@ -148,6 +151,7 @@ function corridasDe(rutas) {
   for (const c of lista) {
     c.meta = c.meta || {};
     if (c.acc && c.acc.t.length === 0) c.acc = null;
+    if (!c.gyr || !c.gyr.t.length) c.gyr = null;
   }
   return lista;
 }

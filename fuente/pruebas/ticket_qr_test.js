@@ -10,19 +10,25 @@ const maxDif = (a, b) => Math.max(0, ...a.map((v, i) => (Number.isFinite(v) || N
 const corta = (o, t) => { const i = o.t.findIndex((x) => x >= t), r = {}; for (const k in o) r[k] = Array.from(o[k]).slice(i); return r; };
 
 function corrida(o, redondea) {
-  const s = C.simularSesion(Object.assign({ lag_gps: 0.3 }, o)), t0 = s.verdad.t_arranque, acc = corta(s.acc, t0 - 8);
+  const s = C.simularSesion(Object.assign({ lag_gps: 0.3 }, o)), t0 = s.verdad.t_arranque, acc = corta(s.acc, t0 - 8), gyr = s.gyr && corta(s.gyr, t0 - 8);
   if (redondea) for (const k of ['ax', 'ay', 'az']) acc[k] = acc[k].map((x) => Math.round(x * 10) / 10);
   const cfg = Object.assign(C.defaultConfig(), { distancia_final: o.dist || 402.336, rollout_ft: 1, t_inicio_busqueda: t0 - 1.5 });
-  return { app: '0.0.0', sello: '20261224_120000', demo: false, cfg, raw: { gps: corta(s.gps, t0 - 20), acc } };
+  return { app: '0.0.0', sello: '20261224_120000', demo: false, cfg, raw: { gps: corta(s.gps, t0 - 20), acc, gyr } };
 }
-const conResultado = (run) => { const R = C.procesar(run.raw.gps, run.raw.acc && run.raw.acc.t.length ? run.raw.acc : null, run.cfg); return Object.assign(run, { ok: R.ok, mensaje: R.mensaje, hitos: R.hitos, trampa_kmh: R.trampa_kmh, completo: R.completo }); };
+const conResultado = (run) => { const R = C.procesar(run.raw.gps, run.raw.acc && run.raw.acc.t.length ? run.raw.acc : null, run.cfg, run.raw.gyr); return Object.assign(run, { ok: R.ok, mensaje: R.mensaje, hitos: R.hitos, trampa_kmh: R.trampa_kmh, completo: R.completo, calidad: R.calidad }); };
 
 for (const [nombre, o, red] of [['Android 60 Hz (redondea a 0.1)', { gps_hz: 1, acc_hz: 60, seed: 7 }, true], ['iPhone 60 Hz', { gps_hz: 1, acc_hz: 60, seed: 8 }, false],
-  ['GPS 10 Hz y acel. 100 Hz', { gps_hz: 10, acc_hz: 100, seed: 9 }, false], ['1/8 de milla', { gps_hz: 1, acc_hz: 60, seed: 10, dist: 201.168 }, true]]) {
-  const run = conResultado(corrida(o, red)), b = T.bytesDe(run, 'SM-S928B'), d = T.descomprimir(b), g = run.raw.gps, a = run.raw.acc;
+  ['GPS 10 Hz y acel. 100 Hz', { gps_hz: 10, acc_hz: 100, seed: 9 }, false], ['1/8 de milla', { gps_hz: 1, acc_hz: 60, seed: 10, dist: 201.168 }, true],
+  ['con giroscopio, el teléfono se inclina', { gps_hz: 1, acc_hz: 60, seed: 16, giro: true, incl_salto_deg: 12, incl_yaw_deg: 12, vib_corrida: 1.8, giro_ruido: 3 }, true]]) {
+  const run = conResultado(corrida(o, red)), b = T.bytesDe(run, 'SM-S928B'), d = T.descomprimir(b), g = run.raw.gps, a = corta(run.raw.acc, d.meta.b - 5.7);   // de más atrás no se guarda: el cálculo no lo usa
   ok(maxDif(g.t, d.gps.t) <= 0.00051 && maxDif(g.v, d.gps.v) <= 0.00051 && maxDif(g.lat, d.gps.lat) <= 5.1e-8 && maxDif(g.lon, d.gps.lon) <= 5.1e-8 && maxDif(g.hacc, d.gps.hacc) <= 0.0051, `${nombre}: el GPS sale igual (${g.t.length} lecturas)`);
   ok(a.t.length === d.acc.t.length && Math.max(...['ax', 'ay', 'az'].map((k) => maxDif(a[k], d.acc[k]))) <= (red ? 1e-9 : 0.0251), `${nombre}: el acelerómetro sale ${red ? 'idéntico' : 'a ±0.025 m/s²'} (${a.t.length} lecturas, ${b.length} bytes)`);
-  const R = C.procesar(d.gps, d.acc, Object.assign(C.defaultConfig(), { distancia_final: d.meta.D, rollout_ft: d.meta.r, t_inicio_busqueda: d.meta.b }));
+  if (o.giro) {   // redondeado grueso, pero el ángulo (la suma) no se separa nunca más de una centésima de grado o dos
+    const w = corta(run.raw.gyr, d.meta.b - 5.7); let e = 0, peor = 0;
+    for (const k of ['a', 'b', 'g']) { e = 0; w[k].forEach((x, i) => { e += (x - d.gyr[k][i]) / 60; peor = Math.max(peor, Math.abs(e)); }); }
+    ok(d.gyr.t.length === w.t.length && maxDif(w.t, d.gyr.t) <= 0.00051 && peor < 0.04 && run.calidad.giro_max_deg > 3, `${nombre}: el giroscopio sale con el mismo ángulo (±${peor.toFixed(3)}°, ${w.t.length} lecturas)`);
+  } else ok(!d.gyr, `${nombre}: sin giroscopio no se inventa`);
+  const R = C.procesar(d.gps, d.acc, Object.assign(C.defaultConfig(), { distancia_final: d.meta.D, rollout_ft: d.meta.r, t_inicio_busqueda: d.meta.b }), d.gyr);
   ok(run.ok && R.ok && maxDif(run.hitos.map((h) => h.t), R.hitos.map((h) => h.t)) < 0.0015, `${nombre}: recalculada desde el QR da los mismos tiempos (dif. máx. ${(1000 * maxDif(run.hitos.map((h) => h.t), R.hitos.map((h) => h.t))).toFixed(2)} ms)`);
 }
 
@@ -51,6 +57,15 @@ for (const [nombre, o, red] of [['Android 60 Hz (redondea a 0.1)', { gps_hz: 1, 
   }
   raro.raw = { gps: { t: [], lat: [], lon: [], v: [], hacc: [] }, acc: { t: [], ax: [], ay: [], az: [] } };
   ok(T.descomprimir(T.bytesDe(raro, '')).gps.t.length === 0, 'corrida vacía');
+}
+// los QR de la app 0.8.7 y anteriores (formato 1, sin giroscopio) se siguen leyendo: muestra hecha con aquel programa
+{
+  const d = T.descomprimir(Uint8Array.from(Buffer.from('Fd94EK38qDG2YxZCKVaCcvAVfR/0dbmmpjRHsSobyTxf+F62pnu5c7NsQSxvvADqyGjM0OtG5X13EXTZfPG/IFeIVJlE0fJBMaG9pyg0xdUktlEEMW5hlU5Goi9X//0dFqlmrxpCblSIPc8GXNro+g5+jCwsOYZ4rR6FybitCDwVY0HJ98L9/AZRxpSfzUCkTMl/3310EYs8M1oCLEKk1tOnMnh9i1qwsdicICivMu3sa8q68MOS0YhodvnZRLH/dlE1LE10PZozFr1WGxxvy2N9X91BFWdav/rlmnm/BgQCI56WPTvsACsjcYQ+2YYjtaav1Zq8spb6OzGCiKFA54Q/dXmqTlmU3y7x4oV839vj0AzYPX63hgT8Vc91ZPmm3k0UJyHEf73/liBkUIqRCAk3lrx5H1MtgbP+qBg1HZ2rbCYDCkrxAZSJG5at6e/cYc8e8fkeFGRe4KACQf4yzENFyB+qKPqfPIhkzQttO7JgAyMP380wkR788hF4GsuKdicjcwp3ZTqK6+PUpjhCVrO3N9dT93UmzwEphfVRWxdk3U3RbfsorCELebrM9IkV0ICucI9+OvpRORTrEwhvFeZGcUoOReMsuaHow7DIIScX4m7Q7NlJjr5JEY3nbMyy1eBzlIHABVOFc9fEWGYM3vu4S3MNZAUQxrfkLUB6SKbltt43tAjKCdkGLCdnTUHkFYdsn69d88RBAd6M7YApqZ7DvgpW+uPFWBWcct4C5DkjAM9pwLKP', 'base64')), 1), suma = (a) => a.reduce((q, x) => q + x, 0).toFixed(3);
+  ok(d.meta.a === '0.8.7' && d.gps.t.length === 16 && d.acc.t.length === 150 && suma(d.gps.v) === '289.924' && suma(d.acc.ax) === '-499.300' && suma(d.acc.az) === '1399.000' && !d.gyr, 'QR de la 0.8.7 (formato 1)');
+  // giroscopio con horas propias (no llegó junto con el acelerómetro) y con huecos
+  const s = C.simularSesion({ seed: 17, giro: true, acc_hz: 60 }), t0 = s.verdad.t_arranque, w = corta(s.gyr, t0 - 3); w.t = w.t.map((x) => x + 0.004); w.b[50] = NaN;
+  const r = { app: '0', sello: '1', cfg: { distancia_final: 402.336, rollout_ft: 1, t_inicio_busqueda: t0 - 1 }, ok: false, mensaje: '', raw: { gps: corta(s.gps, t0 - 20), acc: corta(s.acc, t0 - 3), gyr: w } }, e = T.descomprimir(T.bytesDe(r, ''));
+  ok(e.gyr.t.length === w.t.length - 1 && Math.abs(e.gyr.t[0] - w.t[0]) < 0.0006 && Math.abs(e.gyr.t[100] - w.t[101]) < 0.0006, 'giroscopio con horas distintas a las del acelerómetro y una lectura vacía');
 }
 // repartir y juntar
 {

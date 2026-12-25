@@ -23,5 +23,5 @@ if '--revisar' in sys.argv:
     ok = destino.read_text(encoding='utf-8') == texto
     print('Drag_tree_v2_unico.m', 'al día' if ok else 'DESACTUALIZADO: corre python3 unir_matlab.py')
     sys.exit(0 if ok else 1)
-destino.write_text(texto, encoding='utf-8')
+destino.write_text(texto, encoding='utf-8', newline='\n')   # en Windows, Python pondría \r\n y cambiaría todo el archivo
 print('Escrito', destino.relative_to(raiz), len(texto.split('\n')), 'líneas')

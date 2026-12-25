@@ -108,6 +108,7 @@ if quiere semaforo; then
 fi
 if quiere matlab; then
   correr nodo "mcheck.py" '' bash -c 'python3 mcheck.py ../matlab/*.m | tee /dev/stderr | grep -v "OK" && exit 1 || exit 0'
+  correr nodo2 "app igual que MATLAB" 'FALLAS: 0' bash octave/igual.sh
   correr nodo "Drag_tree_v2_unico.m al día" 'al día' python3 "$RAIZ/.claude/skills/dragtree-medicion/scripts/unir_matlab.py" --revisar
 fi
 
