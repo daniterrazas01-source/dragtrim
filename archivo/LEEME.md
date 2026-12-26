@@ -58,6 +58,7 @@ podría mezclar ajustes.
 | `drag_0.8.6.html` | 0.8.6 | a8f4397 | 28 fallas arregladas: 16 de Race 1 vs 1 (sensores sin permiso o sin señal, árbol en un solo teléfono, distancias distintas, ganador volteado) y 12 del resto (abrir con mala señal, teléfono bloqueado antes de correr, permisos) |
 | `drag_0.8.7.html` | 0.8.7 | c8b8aaa | "Pasar a Claude con QR" al pie del ticket: la corrida completa en uno o varios QR para tomarles una foto en vez de exportar el zip |
 | `drag_0.8.8.html` | 0.8.8 | 419f60e | Medición v2.6: el giroscopio corrige la inclinación del teléfono, aguanta el GPS pegado al arrancar y ajusta el arranque a una curva. El QR del ticket lleva también giroscopio, ajustes y condiciones de la corrida |
+| `drag_0.8.9.html` | 0.8.9 | 6aa548d | La corrida dice si el teléfono quedó firme o cuánto se inclinó ("Calidad de los datos"); la inclinación ya no cuenta los giros de lado. Los tiempos son los mismos de la 0.8.8 |
 
 El código fuente editable de cada versión está en `fuente/` de ese commit:
 `git checkout <commit>` o, en GitHub, "Browse files" en el commit.
