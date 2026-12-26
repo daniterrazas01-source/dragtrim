@@ -121,6 +121,9 @@ achicadas al 60 %). Dos no estaban en el proyecto y no tienen boleta:
    mejora real está vista, no demostrada.** El +0.11 del 1/4 no lo quita: sigue apuntando al largo de la pista.
 5. El retraso del GPS se buscaba a saltos de 0.02 s, y un redondeo mínimo movía el resultado hasta 8 ms; ahora se afina.
 
+La de 5:19 llegó después con giroscopio (QR de la 0.8.8): 1.587 / 7.286 / 11.470 con rollout 1, contra 1.558 / 7.282 / 11.463 sin él. El
+teléfono se inclinó hasta 22°, y el ajuste con el GPS pasó de 0.28 a 0.43. Sin boleta no se sabe cuál 60 ft es el bueno.
+
 ## Métodos numéricos: qué ayudó y qué no (25 dic 2026, algoritmo v2.6)
 
 Daniel, que lleva métodos numéricos en la carrera, preguntó qué tanto de eso servía aquí. Se probó en una copia aparte: 12

@@ -111,7 +111,7 @@ tablet y se la manda a Claude; para leerla, skill `dragtree-datos-reales`.
 - Cambiar cualquier cuenta de `ticket_qr.js` (predicción, redondeos, orden) exige subir `FORMATO`, y que el lector siga
   sabiendo leer el anterior: puede haber teléfonos con la versión vieja.
 - Probado con fotos simuladas (`foto_falsa.py`) y con las primeras 3 fotos de Daniel (25 dic, formato 1): se leyeron completas.
-  Falta la primera foto real con giroscopio (formato 2), que trae los cuadritos ~10 % más chicos.
+  La primera foto real con giroscopio (formato 2, 0.8.8, corrida de 5:19) también se leyó completa: de noche, cuarto oscuro, a la primera.
 - Un renglón nuevo en "Calidad de los datos" va con valor corto: si es largo, apachurra la columna de los nombres.
 
 ## Atajos de Medir
