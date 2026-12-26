@@ -235,11 +235,35 @@
     if (o && typeof o === 'object') { const s = {}; for (const k of Object.keys(o)) if (o[k] !== null && o[k] !== undefined) s[k] = redondo(o[k]); return s; }
     return o;
   }
+  // Los ajustes y cómo estaba el teléfono al medir (app.js lo guarda en run.con): en el QR van con nombres de una letra
+  const CON = { n: 'pasada', w: 'espera_s', f: 'fin', o: 'segundo_plano', x: 'vel_de_posicion', p: 'pantalla_encendida', i: 'app_instalada', l: 'angulo_pantalla',
+    b: 'bateria_pct', c: 'cargando', a: 'navegador', u: 'unidad', g: 'orientacion', t: 'clima_temp_c', h: 'clima_humedad_pct', q: 'clima_presion_hpa', e: 'clima_hace_min' };
+  const LARGO = (k) => { const o = {}; for (const x of Object.keys(k || {})) if (CON[x]) o[CON[x]] = k[x]; return o; };
+  function conDe(run) {
+    const k = {}, con = run.con || {};
+    for (const x of Object.keys(CON)) { const v = con[CON[x]]; if (v !== undefined && v !== null) k[x] = typeof v === 'number' ? Math.round(v * 10) / 10 : v === true ? 1 : v === false ? 0 : v; }
+    return k;
+  }
+  /** Los ajustes y las condiciones de una corrida, ya con sus nombres completos: de la meta del QR (también para el zip). */
+  function contexto(m) {
+    const k = LARGO(m.k), [vc, tc] = m.j || [], a = { rollout_ft: m.r, distancia_final: m.D, usar_acc: !m.g };
+    if (isFin(vc)) a.v_confirma_kmh = vc;
+    if (isFin(tc)) a.t_confirma_s = tc;
+    for (const x of ['unidad', 'orientacion']) { if (k[x] !== undefined) a[x] = k[x]; delete k[x]; }
+    if (m.w) { k.movimientos_ignorados = m.w[0]; k.v_max_ignorado_kmh = m.w[1]; }
+    for (const x of ['segundo_plano', 'vel_de_posicion', 'pantalla_encendida', 'app_instalada', 'cargando']) if (k[x] !== undefined) k[x] = !!k[x];
+    if (m.R) k.recalculada_con = m.R;
+    return { ajustes: a, condiciones: k };
+  }
   function metaDe(run, telefono) {
     const c = run.cfg || {}, m = { a: run.app, s: run.sello, D: c.distancia_final, r: c.rollout_ft, b: r3(c.t_inicio_busqueda) };
     if (c.usar_acc === false) m.g = 1;                      // se midió solo con GPS
     if (run.demo) m.d = 1;
     if (telefono) m.m = telefono;
+    if (isFin(c.v_confirma) && isFin(c.t_confirma)) m.j = [Math.round(c.v_confirma * 36) / 10, c.t_confirma];
+    const k = conDe(run); if (Object.keys(k).length) m.k = k;
+    if (run.calidad && run.calidad.mov_ignorados > 0) m.w = [run.calidad.mov_ignorados, Math.round(run.calidad.v_max_ignorado_kmh)];
+    if (run.recalculada) m.R = run.recalculada_app || 'si';   // los tiempos ya no son los que dio al medir
     if (run.ok) {
       m.h = run.hitos.map((h) => [r3(h.t), isFin(h.v_kmh) ? Math.round(h.v_kmh * 100) / 100 : null]);
       if (isFin(run.trampa_kmh)) m.x = Math.round(run.trampa_kmh * 100) / 100;
@@ -318,7 +342,7 @@
     const l = acomodo(bytes, ancho, alto, 'L', hojas); return l && l.modulo >= MODULO_MIN ? l : null;
   }
 
-  const api = { FORMATO, comprimir, descomprimir, metaDe, bytesDe, partir, juntar, elegir };
+  const api = { FORMATO, comprimir, descomprimir, metaDe, contexto, bytesDe, partir, juntar, elegir };
   root.DragTicket = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined' || !document.getElementById('tq')) return;
@@ -378,5 +402,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrar(); });
   window.addEventListener('resize', () => { clearTimeout(pintar.h); pintar.h = setTimeout(pintar, 150); });
   api.mostrar = mostrar;
+  api.telefono = cualTelefono;
   api.estado = () => abierto;        // para pruebas
 })(typeof window !== 'undefined' ? window : globalThis);

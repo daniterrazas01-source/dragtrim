@@ -62,7 +62,7 @@ if quiere algoritmo; then
   correr nodo "mc.js"      ''  node mc.js
   correr nodo "inicio.js"  ''  node inicio.js '[{}]'
   correr nodo "spike.js"   ''  node spike.js
-  correr nodo "real.js"    'FALLAS: 0'  node real.js
+  correr nodo3 "real.js"    'FALLAS: 0'  node real.js
 fi
 if quiere calc || quiere calc_node; then correr nodo "calc.js" ', 0 mal' node calc.js; fi
 if quiere calc;      then correr e "calc_test.py"     'FALLAS: 0'           python3 calc_test.py; fi
@@ -81,6 +81,7 @@ if quiere ui;        then correr a "horizontal_test.py" 'FALLAS: 0'         pyth
 if quiere ui;        then correr f "acostado_test.py" 'TODO BIEN'           python3 acostado_test.py; fi
 if quiere ui || quiere practica || quiere instalar; then correr f "resistencia_test.py" 'FALLAS: 0' python3 resistencia_test.py; fi
 if quiere ui || quiere carrera || quiere carrera_node; then correr nodo "ticket_qr_test.js" 'FALLAS: 0' node ticket_qr_test.js; fi
+if quiere ui || quiere algoritmo; then correr nodo2 "consejos_test.js" 'FALLAS: 0' node consejos_test.js; fi
 # Race 1 vs 1: reglas, QR, enlace WebRTC, sala por internet (con la sala de pruebas sala_local.mjs) y la carrera en la app
 if quiere carrera || quiere carrera_node; then
   correr nodo "carrera_nucleo_test.js" 'FALLAS: 0' node carrera_nucleo_test.js

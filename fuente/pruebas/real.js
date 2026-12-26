@@ -17,7 +17,7 @@ const ESC = [
   ['auto rápido, 12°, GPS pegado', Object.assign({}, BASE, { rapido: true, incl_salto_deg: 12, incl_yaw_deg: 12, incl_dur_s: 0.3, gps_pegado_s: 3.5 })],
   ['GPS a 2 Hz, se inclina 8°', Object.assign({}, BASE, { gps_hz: 2, gps_vel_media_s: 0.5, incl_salto_deg: 8, incl_yaw_deg: 8 })],
 ];
-const VAR = [['v2.5', {}], ['v2.5 sin giro', { usar_giro: false }], ['modelo (v2.3)', { fusion: 'modelo', primer_pico: false }]];
+const VAR = [['v2.6', {}], ['v2.6 sin giro', { usar_giro: false }], ['modelo (v2.3)', { fusion: 'modelo', primer_pico: false }]];
 const H = [0, 2, 4], HN = ['60 ft', '1/8', '1/4'];
 let fallas = 0;
 console.log('error de cada tiempo en ms: promedio / peor   (' + N + ' sesiones por escenario)');

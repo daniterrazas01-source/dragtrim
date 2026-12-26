@@ -24,6 +24,11 @@ Unidades: s, m/s, m, m/s². Lo que el usuario cambia en Ajustes está marcado co
 | `pre_integracion_s` | 0.2 | Integra desde un poco antes del inicio | — |
 | `primer_pico` | true | El arranque se busca en el primer empujón fuerte (≥ 50 % del pico), no en el pico mayor | false = como la v2.3: con vibración fuerte puede tomar un pico después del primer cambio |
 | `busca_antes_s` | 2.5 | Si el reposo de siempre (3 a 1 s antes de la última lectura quieta del GPS) trae movimiento, busca el reposo hasta estos s antes y el arranque desde ahí | 1 = como la v2.4: con el GPS pegado falla hasta 0.45 s en 60 ft |
+| `curva_arranque` | true | Ajusta el empujón del arranque a una curva que solo sube (v2.6) | false = como la v2.5 |
+| `curva_vent_s`, `curva_paso_s` | 0.8, 0.1 | Cuánto del arranque se ajusta y cada cuánto puede cambiar de pendiente | 0.4 s da un poco peor; 0.6 y 0.8, casi igual |
+| `curva_suave` | 1 | Castigo a los cambios bruscos de pendiente | De 0.2 a 4 cambia menos de 2 ms |
+| `curva_cola` | 0.10 | Lo que sube antes de esta parte del empujón no cuenta como primer movimiento | 0 = el primer movimiento puede salir hasta 0.4 s antes |
+| `curva_ruido` | 0.7 | Si el teléfono vibra menos que esto (m/s²), el primer movimiento lo da la recta del frente | Con más, los arranques en dos escalones salen hasta 0.07 s antes |
 | `usar_giro` | true | Endereza el acelerómetro con el giroscopio, si viene y si el GPS queda explicado igual o mejor | false = como sin giroscopio |
 | `fusion` | 'nodos' (v2.4) | Corrección lineal a tramos ajustada a la velocidad GPS (con retraso) y a la posición GPS | 'modelo' = v2.3 (deriva + escala + 50 % del residuo; falla si el teléfono se mueve en el soporte); 'puntos' pasa por cada lectura |
 | `nodo_s` | 3.0 | 'nodos': cada cuánto puede cambiar la pendiente de la corrección | Menos = sigue cambios más rápidos pero mete más ruido del GPS (en la corrida real, 1.5–4 mueve el 60 ft ±0.02 s) |

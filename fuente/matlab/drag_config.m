@@ -3,7 +3,7 @@ function cfg = drag_config()
 %   Después de cambiar algo puedes recalcular una corrida guardada con
 %   drag_reprocesar.m sin volver a salir a la pista.
 
-cfg.version = 'v2.5';
+cfg.version = 'v2.6';
 
 % --- Cronometraje ---
 cfg.rollout_ft      = 1.0;      % 1 ft = estándar de pista (NHRA). 0 = sin rollout
@@ -59,6 +59,12 @@ cfg.primer_pico    = true;  % el arranque se busca en el primer empujón fuerte 
 cfg.refinar_inicio    = true;  % afinar con la recta del frente de subida
 cfg.reposo_s          = 0.7;   % s de reposo en stage para medir la gravedad
 cfg.pre_integracion_s = 0.2;   % s antes del arranque desde donde se integra
+cfg.curva_arranque    = true;  % ajustar el empujón del arranque a una curva que solo sube (quita el ruido en el primer pie)
+cfg.curva_vent_s      = 0.8;   % s de arranque que se ajustan
+cfg.curva_paso_s      = 0.1;   % la curva puede cambiar de pendiente cada tantos s
+cfg.curva_suave       = 1;     % castigo a los cambios bruscos de pendiente
+cfg.curva_cola        = 0.10;  % lo que sube antes de esta parte del empujón no cuenta como primer movimiento
+cfg.curva_ruido       = 0.7;   % m/s^2: si el teléfono vibra menos que esto, el primer movimiento lo da la recta del frente
 
 % --- Captura en MATLAB Mobile ---
 cfg.acc_hz         = 100;   % Hz pedidos al acelerómetro

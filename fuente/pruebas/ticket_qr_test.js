@@ -41,6 +41,21 @@ for (const [nombre, o, red] of [['Android 60 Hz (redondea a 0.1)', { gps_hz: 1, 
   ok(m.a === '0.0.0' && m.s === run.sello && m.h.length === run.hitos.length && !('m' in m), 'versión, sello y tiempos; sin modelo de teléfono si no se sabe');
   ok(m.q.carril === 'izq' && m.q.propio.rt === 0.412 && !('prog' in m.q) && m.o.rt === 0.622 && m.c.rt_boleta === 0.512, 'Race 1 vs 1, boleta oficial apuntada y reacción de la cámara');
 }
+// los ajustes que usó la app y cómo estaba el teléfono, con sus nombres completos al leerlo
+{
+  const run = conResultado(corrida({ gps_hz: 1, acc_hz: 60, seed: 18 }, true)), antes = T.bytesDe(run, 'SM-S908E').length;
+  Object.assign(run.cfg, { rollout_ft: 0.6, v_confirma: 45 / 3.6, t_confirma: 7 }); run.calidad = Object.assign({}, run.calidad, { mov_ignorados: 2, v_max_ignorado_kmh: 38.4 });
+  run.con = { pasada: 3, espera_s: 41.26, fin: 'meta', segundo_plano: false, pantalla_encendida: true, app_instalada: true, angulo_pantalla: 0, bateria_pct: 63, cargando: false, navegador: 'Chrome 143',
+    unidad: 'mph', orientacion: 'medir', clima_temp_c: 28.4, clima_humedad_pct: 35, clima_presion_hpa: 851.2, clima_hace_min: 12, otra_cosa: 'no va' };
+  const b = T.bytesDe(run, 'SM-S908E'), { ajustes: a, condiciones: c } = T.contexto(T.descomprimir(b).meta);
+  ok(a.rollout_ft === 0.6 && a.distancia_final === 402.336 && a.v_confirma_kmh === 45 && a.t_confirma_s === 7 && a.usar_acc === true && a.unidad === 'mph' && a.orientacion === 'medir', 'los ajustes llegan completos: ' + JSON.stringify(a));
+  ok(c.pasada === 3 && c.espera_s === 41.3 && c.fin === 'meta' && c.segundo_plano === false && c.pantalla_encendida === true && c.bateria_pct === 63 && c.cargando === false && c.navegador === 'Chrome 143' && c.clima_temp_c === 28.4
+    && c.clima_presion_hpa === 851.2 && c.movimientos_ignorados === 2 && c.v_max_ignorado_kmh === 38 && !('otra_cosa' in c) && !('unidad' in c), 'y las condiciones: ' + JSON.stringify(c));
+  ok(b.length - antes < 220, `todo eso ocupa ${b.length - antes} bytes más`);
+  run.recalculada = 'x'; run.recalculada_app = '0.8.9'; run.cfg.usar_acc = false;
+  const d = T.contexto(T.metaDe(run, '')); ok(d.condiciones.recalculada_con === '0.8.9' && d.ajustes.usar_acc === false, 'dice si se recalculó después y si se midió solo con GPS');
+  const v = T.contexto({ a: '0.8.7', D: 201.168, r: 1 }); ok(v.ajustes.rollout_ft === 1 && !('v_confirma_kmh' in v.ajustes) && Object.keys(v.condiciones).length === 0, 'los QR de antes, sin eso, no truenan');
+}
 // corridas que salieron mal
 {
   const run = conResultado(corrida({ gps_hz: 1, acc_hz: 60, seed: 12 }, true)); run.raw.acc = { t: [], ax: [], ay: [], az: [] };

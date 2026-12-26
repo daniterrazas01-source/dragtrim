@@ -91,10 +91,16 @@ tablet y se la manda a Claude; para leerla, skill `dragtree-datos-reales`.
 - **"Pasar a Claude con QR"** (`#rQR`, `.slip-qr`) al pie del ticket; en una corrida sin resultado, entre los botones; en la
   boleta de Race 1 vs 1, `#rcPasarQR`. Abre `#tq` (`ticket_qr.js`, `DragTicket`): hoja blanca siempre, en las tres carátulas y
   de noche, porque es para una cámara.
-- **Qué lleva:** GPS, acelerómetro y giroscopio crudos (los sensores, desde ~6 s antes del arranque), los ajustes con que se midió, los tiempos que dio la app, modelo del teléfono, y si
+- **Qué lleva:** GPS, acelerómetro y giroscopio crudos (los sensores, desde ~6 s antes del arranque), los ajustes con que se midió, los tiempos que dio la app, modelo del teléfono, las condiciones (abajo) y si
   hay, la reacción de la cámara, la boleta oficial apuntada y lo de Race 1 vs 1. El giroscopio va
   desde la 0.8.8 (Daniel, 25 dic: "incluye también los de giroscopio para no complicarnos la vida en enviarnos los datos"). No
   lleva los datos de la cámara (el cálculo de la corrida no los usa): esos, en el zip.
+- **Ajustes y condiciones** (0.8.8; Daniel, 25 dic: "que sepa los ajustes que estoy usando, rollout y todo ese tipo de cosas… conocer
+  todo lo que pasó en la corrida y me digas tú… modifica estos para la siguiente"): rollout, distancia, acelerómetro, arranque válido,
+  unidades y orientación; número de pasada del día, cuánto esperó, por qué terminó, segundo plano, pantalla, batería, navegador, si es
+  la app instalada, movimientos ignorados, si se recalculó después, y el clima de Calcular si se tomó en las últimas 6 horas. Se
+  guardan al medir en `run.con` (`condiciones()` en app.js), ocupan ~150 bytes (no agregan QR) y van igual en la meta del zip. Un dato
+  nuevo se agrega en `CON` de `ticket_qr.js` y no cambia el `FORMATO`. Para qué sirven: skill `dragtree-datos-reales`, "De pasada en pasada".
 - **Tamaño:** de 78 KB del zip a 4.9–6.3 KB (sin giroscopio eran 3.7–4.9). Recalculada desde el QR da los mismos tiempos (±0.001 s). El iPhone da el
   acelerómetro con más decimales y se redondea a 0.05 m/s².
 - **Cuántos QR:** `elegir()` busca el acomodo con los cuadritos más grandes; lo normal son 2 en una pantalla (con datos de iPhone,

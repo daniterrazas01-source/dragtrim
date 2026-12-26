@@ -1,4 +1,4 @@
-import os, asyncio, subprocess, sys, time, json
+import os, asyncio, subprocess, sys, time, json, zipfile
 from playwright.async_api import async_playwright
 DIST=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','app','dist'); SH=os.path.join(os.path.dirname(os.path.abspath(__file__)),'capturas')+'/'; os.makedirs(SH, exist_ok=True)
 MOCK = r"""
@@ -83,6 +83,15 @@ async def main(mode):
               avisos: r.avisos, ign: r.calidad && r.calidad.mov_ignorados, accHz: r.calidad && r.calidad.acc_hz, nacc: r.raw.acc.t.length }; }""")
         print(json.dumps(info, indent=1))
         if mode == 'real' and 'aceler' not in (info['metodo'] or ''): errs.append('midió sin el acelerómetro: ' + str(info['metodo']))
+        # el QR trae los ajustes que usó y cómo estaba el teléfono (en la simulada, solo los ajustes)
+        await pg.click('#rQR'); await pg.wait_for_selector('#tqCodigos canvas')
+        q = await pg.evaluate("DragTicket.contexto(DragTicket.descomprimir(DragTicket.estado().bytes).meta)")
+        print('QR', json.dumps(q, ensure_ascii=False)); await pg.screenshot(path=SH + f'{mode}_04_qr.png')
+        c, a = q['condiciones'], q['ajustes']
+        if a.get('v_confirma_kmh') != 50 or a.get('t_confirma_s') != 8 or a['rollout_ft'] != 1: errs.append('el QR no trae los ajustes: ' + str(a))
+        if mode == 'real' and not (c.get('pasada') == 1 and c.get('fin') == 'meta' and c.get('espera_s', 0) > 1 and c.get('segundo_plano') is False and 'navegador' in c and a.get('unidad') == 'kmh'):
+            errs.append('el QR no trae las condiciones: ' + str(c))
+        await pg.click('#tqCerrar')
         # historial
         await pg.click('#rSalir')
         await pg.click('.tabs button[data-view="vHistorial"]')
@@ -95,6 +104,8 @@ async def main(mode):
             await pg.click('#rExport')
         d = await dl.value
         await d.save_as(SH + f'{mode}_export.zip')
+        z = zipfile.ZipFile(SH + f'{mode}_export.zip'); meta = json.loads(z.read(next(n for n in z.namelist() if n.startswith('drag_raw_meta_'))))
+        if meta['ajustes'] != q['ajustes'] or (mode == 'real' and meta['condiciones'].get('fin') != 'meta'): errs.append('el zip no trae lo mismo que el QR: ' + str(meta))
         await pg.click('.tabs button[data-view="vAjustes"]')
         await pg.wait_for_timeout(300)
         await pg.screenshot(path=SH + f'{mode}_06_ajustes.png', full_page=True)

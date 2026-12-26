@@ -14,6 +14,7 @@ bash octave/igual.sh  # la app contra drag_procesar.m con Octave, o con mini_mat
 python3 uitest.py demo   # app completa en Chromium headless (corrida simulada, historial, exportar, recalcular)
 python3 uitest.py real   # igual, pero con GPS/acelerómetro falsos a través de las APIs del navegador
 node ticket_qr_test.js   # la corrida en QR: que salga igual a como entró, repartir y juntar, partes que faltan o dañadas
+node consejos_test.js    # qué pasó y qué cambiar (consejos.js): un problema por corrida, boletas fabricadas y la corrida real
 python3 ticket_qr_test.py   # el QR del ticket de punta a punta: la app → fotos falsas (foto_falsa.py) → leer_qr.js → los mismos tiempos (~2 min)
 python3 pt_test.py       # simulador de semáforo (tiempos, rojas, 1 vs 1)
 python3 pt_tocar_test.py # Práctica con "Tocar": pre-stage, stage, salida (y que el árbol espere al 2.º toque)

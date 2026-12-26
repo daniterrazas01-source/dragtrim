@@ -411,7 +411,8 @@
 
   function armar(carril) {
     ses.det = new C.DetectorVivo(cfgActual());
-    ses.fase = 'espera'; ses.oculta = false; ses.ignorados = [];
+    ses.fase = 'espera'; ses.oculta = false; ses.ignorados = []; ses.tArmada = nowS(); ses.motivoFin = null;
+    mirarBateria();
     ses.carril = carril === 'der' ? 'der' : carril === 'izq' ? 'izq' : null;
     if (ses.carril) { S.cam_carril = ses.carril; guardarAjustes(); }
     recortar(buf.gps, (buf.gps.t[buf.gps.t.length - 1] || 0) - 30);
@@ -503,7 +504,7 @@
 
   function finCorrida(motivo) {
     if (ses.fase !== 'corrida') return;
-    ses.fase = 'procesando';
+    ses.fase = 'procesando'; ses.motivoFin = motivo;
     $('#btnTerminar').hidden = $('#btnCancelar').hidden = true;   // ya se midió: un toque aquí no debe tirarla
     $('#sesTitulo').textContent = 'Calculando…';
     $('#sesTexto').textContent = motivo === 'meta' ? 'Meta superada.' :
@@ -544,6 +545,23 @@
     else mostrarResultado(run, true);
   }
 
+  // Cómo estaba el teléfono y los ajustes que no entran al cálculo: va en el QR y en el zip para saber qué pasó en la corrida
+  let bateria = null;
+  function mirarBateria() { try { if (navigator.getBattery) navigator.getBattery().then((b) => { bateria = b; }, () => {}); } catch (e) { /* no lo dice */ } }
+  function condiciones() {
+    const ua = navigator.userAgent, nv = /(EdgA?|SamsungBrowser|CriOS|Firefox|Chrome|Version)\/(\d+)/.exec(ua.replace(/Chrome\/\d+(?=.*(SamsungBrowser|EdgA?)\/)/, ''));
+    const con = { espera_s: ses.det.tArr - ses.tArmada, fin: ses.motivoFin, segundo_plano: !!ses.oculta, pantalla_encendida: !!sens.wake, app_instalada: enApp(),
+      angulo_pantalla: anguloTelefono(), unidad: S.unidad, orientacion: S.orientacion };
+    if (sens.velDePos) con.vel_de_posicion = true;
+    if (nv) con.navegador = (nv[1] === 'Version' ? 'Safari' : nv[1]) + ' ' + nv[2];
+    if (bateria) { con.bateria_pct = Math.round(bateria.level * 100); con.cargando = !!bateria.charging; }
+    // el clima que haya tomado en Calcular en las últimas 6 horas
+    const L = LS.get('dragtrim.calc', {}).lectura, min = L ? (Date.now() - L.t) / 60000 : NaN;
+    if (L && L.fuente === 'clima' && min >= 0 && min < 360) Object.assign(con, { clima_temp_c: L.temp, clima_humedad_pct: L.humedad, clima_presion_hpa: L.presion, clima_hace_min: Math.round(min) });
+    for (const k of Object.keys(con)) if (con[k] === null || (typeof con[k] === 'number' && !isFin(con[k]))) delete con[k];
+    return con;
+  }
+
   function construirRun(R, cfg) {
     const ahora = new Date();
     const t0ref = ses.det.tArr;
@@ -555,6 +573,7 @@
       cfg, ok: R.ok, mensaje: R.mensaje, avisos: R.avisos || [],
       raw: { gps: sl(g, gi), acc: sl(a, ai), gyr: sl(gy, yi) },
     };
+    if (!ses.demo) { try { run.con = condiciones(); } catch (e) { /* sin esto la corrida vale igual */ } }
     aplicarR(run, R);
     return run;
   }
@@ -674,7 +693,7 @@
       run.cam.rt = Semaforo.reaccionDe(run.cam.sec, ctx);
       run.cam.ajuste_usado = ctx.ajuste; run.cam.delta_usado = run.cam.rt.delta;
     }
-    run.recalculada = new Date().toISOString();
+    run.recalculada = new Date().toISOString(); run.recalculada_app = APP_VERSION;
     await DB.put(run);
     return run;
   }
@@ -968,7 +987,15 @@
   }
 
   // La corrida en QR para tomarle una foto (ticket_qr.js)
-  const pasarQR = (run) => DragTicket.mostrar(run, `${fechaCorta(run.fecha)}, ${run.ok ? `${fmtT(etPrincipal(run).t)} s` : 'sin resultado'}`);
+  // Qué número de pasada fue ese día (las simuladas no cuentan)
+  async function numerar(run) {
+    if (run.demo) return;
+    try {
+      const dia = new Date(run.fecha).toDateString(), n = (await DB.todos()).filter((r) => !r.demo && r.id <= run.id && new Date(r.fecha).toDateString() === dia).length;
+      run.con = Object.assign({}, run.con, { pasada: Math.max(1, n) });
+    } catch (e) { /* sin número */ }
+  }
+  const pasarQR = async (run) => { await numerar(run); return DragTicket.mostrar(run, `${fechaCorta(run.fecha)}, ${run.ok ? `${fmtT(etPrincipal(run).t)} s` : 'sin resultado'}`); };
   function mostrarResultado(run, enSesion) {
     const v = $('#vResultado');
     const cam = htmlCam(run);
@@ -1184,7 +1211,7 @@
     const files = [
       { name: `drag_raw_gps_${st}.csv`, text: csv({ t: 't_s', lat: 'lat', lon: 'lon', v: 'v_mps', hacc: 'hacc_m' }, g) },
       { name: `drag_raw_acc_${st}.csv`, text: csv({ t: 't_s', ax: 'ax', ay: 'ay', az: 'az' }, a) },
-      { name: `drag_raw_meta_${st}.json`, text: JSON.stringify(Object.assign({ version: 'app ' + run.app, distancia_final: run.cfg.distancia_final, t_inicio_busqueda: run.cfg.t_inicio_busqueda, rollout_ft: run.cfg.rollout_ft, simulada: run.demo },
+      { name: `drag_raw_meta_${st}.json`, text: JSON.stringify(Object.assign({ version: 'app ' + run.app, distancia_final: run.cfg.distancia_final, t_inicio_busqueda: run.cfg.t_inicio_busqueda, rollout_ft: run.cfg.rollout_ft, simulada: run.demo }, DragTicket.contexto(DragTicket.metaDe(run, '')), { telefono: await DragTicket.telefono() || undefined },
         camLeida(run) ? { semaforo: { rt_boleta: run.cam.rt.rt_boleta, rt_verde: run.cam.rt.rt_verde, tipo: run.cam.rt.tipo, roja: run.cam.rt.roja, metodo: run.cam.rt.metodo, nivel: run.cam.rt.nivel } } : {})) },
     ];
     if (run.race) files.push({ name: `drag_race_meta_${st}.json`, text: JSON.stringify(run.race) });   // Race 1 vs 1: programa, verde, sincronía, los dos resultados

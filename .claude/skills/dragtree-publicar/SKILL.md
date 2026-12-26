@@ -27,10 +27,12 @@ Tarda unos 8 min (corre varias a la vez), casi el límite de un comando normal: 
 | `rooster.js`, `calculadora.js` | `calc` |
 | `carrera*.js`, `sala.js`, `enlace.js`, `qr.js`, `fuente/sala/` | `carrera`; si tocaste el reloj o la salida, también `python3 fuente/pruebas/sincronia_test.py 3` (señal mala, ~8 min) |
 | `app.js`, `style.css`, `index.template.html` | `ui practica instalar` |
-| `ticket_qr.js`, `leer_qr.js` | `ui` |
+| `ticket_qr.js`, `leer_qr.js`, `consejos.js` | `ui` |
 | Solo textos, notas o skills | `rapido` (sin navegador) |
 
 - El grupo `semaforo` (cámara) no se corre mientras esa función esté guardada fuera de la app.
+- En la laptop de Daniel, si se duerme a media prueba `dos_telefonos_test.py` da fallas falsas (se nota en "tardó 9840 s"): repítela. El
+  escenario M falló 2 veces el 25 dic porque la prueba miró la pantalla tarde; repetido, pasó siempre.
 - Falla conocida, que no es de tu cambio: `qr_camara_test.py`, solo el caso "QR lejos y de lado".
 - El algoritmo se compara contra `.claude/skills/dragtree-medicion/references/referencia-pruebas.md`.
 - Las pruebas no ven lo feo: mira las capturas (`fuente/pruebas/capturas/*.png`) de las pantallas que cambiaste, de día y de

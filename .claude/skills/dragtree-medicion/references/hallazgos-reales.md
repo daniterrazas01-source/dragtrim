@@ -103,11 +103,11 @@ Sin acelerómetro ("Solo GPS") el retraso del GPS no se puede medir: el cruce de
 Daniel mandó las fotos de los QR de las tres corridas del 15 nov (los QR funcionan con fotos de verdad, y se leen aun
 achicadas al 60 %). Dos no estaban en el proyecto y no tienen boleta:
 
-| Corrida | Datos | App ese día | v2.4, rollout 1 | **v2.5, rollout 1** | Boleta |
-|---|---|---|---|---|---|
-| 1:25 p.m. (`20261115_132548`) | QR, sin giroscopio | 11.384 | 1.619 / 7.224 / 11.313 | 1.640 / 7.331 / 11.432 | — |
-| 3:49 p.m. (`20261115_154941`) | zip, con giroscopio | 11.562 | 1.548 / 7.378 / 11.494 | 1.579 / 7.369 / 11.499 | 1.606 / 7.337 / 11.385 |
-| 5:19 p.m. (`20261115_171925`) | QR, sin giroscopio | 11.473 | 1.565 / 7.213 / 11.395 | 1.578 / 7.308 / 11.489 | — |
+| Corrida | Datos | App ese día | v2.4, rollout 1 | **v2.5, rollout 1** | v2.6, rollout 1 | Boleta |
+|---|---|---|---|---|---|---|
+| 1:25 p.m. (`20261115_132548`) | QR, sin giroscopio | 11.384 | 1.619 / 7.224 / 11.313 | 1.640 / 7.331 / 11.432 | 1.647 / 7.335 / 11.436 | — |
+| 3:49 p.m. (`20261115_154941`) | zip, con giroscopio | 11.562 | 1.548 / 7.378 / 11.494 | 1.579 / 7.369 / 11.499 | 1.590 / 7.374 / 11.502 | 1.606 / 7.337 / 11.385 |
+| 5:19 p.m. (`20261115_171925`) | QR, sin giroscopio | 11.473 | 1.565 / 7.213 / 11.395 | 1.578 / 7.308 / 11.489 | 1.558 / 7.282 / 11.463 | — |
 
 1. **El GPS se queda pegado 1–3 s al arrancar** y luego brinca (en la de 5:19, 2.7 s y un brinco de ~40 m), distinto en cada
    corrida. Era la causa principal de que la app variara: esas lecturas jalaban el ajuste. La v2.5 ajusta primero sin ellas y
@@ -120,6 +120,26 @@ achicadas al 60 %). Dos no estaban en el proyecto y no tienen boleta:
 4. Las dos correcciones se eligieron con simulación y con el GPS, no con la boleta. **Con una sola boleta con giroscopio, la
    mejora real está vista, no demostrada.** El +0.11 del 1/4 no lo quita: sigue apuntando al largo de la pista.
 5. El retraso del GPS se buscaba a saltos de 0.02 s, y un redondeo mínimo movía el resultado hasta 8 ms; ahora se afina.
+
+## Métodos numéricos: qué ayudó y qué no (25 dic 2026, algoritmo v2.6)
+
+Daniel, que lleva métodos numéricos en la carrera, preguntó qué tanto de eso servía aquí. Se probó en una copia aparte: 12
+escenarios de pista × 70 corridas nuevas (con arranques en dos escalones y en S, como los reales, para no comprobar el método con
+un simulador hecho a su medida) y las tres corridas del 15 nov.
+
+| Método | Resultado | Decisión |
+|---|---|---|
+| Curva del arranque (mínimos cuadrados, solo sube, Huber) | Cruce de 1 ft 28 → 20 ms, 60 ft y 1/4 −12 % (RMS); en ningún escenario empeora de forma clara. Corrida con boleta: 60 ft de −0.028 a −0.016 s; 1/8 y 1/4 casi igual | Puesta (v2.6) |
+| Fusión tipo Kalman con suavizado (covarianzas) en vez de nodos | Con GPS pegado, 1/4 de 39 a 16 ms; sin giroscopio empeora 60 ft, y movió la corrida de 5:19 más de 0.1 s con mal ajuste (2.7) | Volver a verla con las ~10 boletas |
+| Matriz de covarianza al calibrar (los errores de 1/8 y 1/4 van juntos: correlación 0.93; 60 ft y 1/8: 0.69) | Largo de la pista a ±0.3 m con 10 pasadas, contra ±0.5 m sin ella | Usarla ese día si hace falta |
+| Cálculo 4 veces más fino; eje "adelante" con vectores propios | Menos de 1 ms de mejora | No |
+| "±" de cada corrida quitando una lectura del GPS a la vez | No distingue las buenas de las malas en 60 ft | No |
+
+- **Primer movimiento** (rollout 0 y 0–100): con la vibración de la pista la curva lo da mejor (los peores casos bajan de
+  130–320 a 60–160 ms; con arranque en S siguen en ~240), pero con un teléfono que casi no vibra la recta del frente gana (10 contra 23 ms). Por eso `curva_ruido` = 0.7 m/s²
+  decide; en las tres corridas reales el teléfono vibró 1.0–1.3.
+- **El último paso de la búsqueda se afina con una parábola.** Sin eso, los redondeos del QR brincaban el inicio un paso entero (0.01 s) y
+  movían los tiempos más de 2 ms en 24 de 480 casos; con ella, 8 de 480 (la v2.5, 9 de 480).
 
 ## Qué falta
 

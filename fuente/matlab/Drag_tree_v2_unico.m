@@ -219,7 +219,7 @@ function cfg = drag_config()
 %   Después de cambiar algo puedes recalcular una corrida guardada con
 %   drag_reprocesar.m sin volver a salir a la pista.
 
-cfg.version = 'v2.5';
+cfg.version = 'v2.6';
 
 % --- Cronometraje ---
 cfg.rollout_ft      = 1.0;      % 1 ft = estándar de pista (NHRA). 0 = sin rollout
@@ -275,6 +275,12 @@ cfg.primer_pico    = true;  % el arranque se busca en el primer empujón fuerte 
 cfg.refinar_inicio    = true;  % afinar con la recta del frente de subida
 cfg.reposo_s          = 0.7;   % s de reposo en stage para medir la gravedad
 cfg.pre_integracion_s = 0.2;   % s antes del arranque desde donde se integra
+cfg.curva_arranque    = true;  % ajustar el empujón del arranque a una curva que solo sube (quita el ruido en el primer pie)
+cfg.curva_vent_s      = 0.8;   % s de arranque que se ajustan
+cfg.curva_paso_s      = 0.1;   % la curva puede cambiar de pendiente cada tantos s
+cfg.curva_suave       = 1;     % castigo a los cambios bruscos de pendiente
+cfg.curva_cola        = 0.10;  % lo que sube antes de esta parte del empujón no cuenta como primer movimiento
+cfg.curva_ruido       = 0.7;   % m/s^2: si el teléfono vibra menos que esto, el primer movimiento lo da la recta del frente
 
 % --- Captura en MATLAB Mobile ---
 cfg.acc_hz         = 100;   % Hz pedidos al acelerómetro
@@ -302,7 +308,9 @@ function R = drag_procesar(gps, accd, cfg, gyr)
 %    2. Calibra la gravedad con el acelerómetro justo antes del arranque.
 %    3. Detecta el instante de arranque (t0) con el acelerómetro y lo afina:
 %       recta del frente de subida de la aceleración + gravedad medida en el
-%       reposo justo antes (auto en stage).
+%       reposo justo antes (auto en stage). Desde la v2.6, el empujón del
+%       arranque se ajusta por mínimos cuadrados a una curva que solo sube: en el
+%       primer pie el ruido del sensor pesa más que nada.
 %    4. Halla el eje longitudinal (no importa cómo esté montado el teléfono).
 %    5. Fusión (v2.4, 'nodos'): integra la aceleración desde el reposo y la
 %       corrige con una curva lineal a tramos (un nodo cada cfg.nodo_s) ajustada
@@ -442,6 +450,14 @@ if usarAcc
             [t0r, gr, ur, aLr] = refinar_inicio(tq, Af, gvec, kPk, cfg);
             if isfinite(t0r)
                 t0 = t0r; gvec = gr; u = ur; aL = aLr;
+                if cfg.curva_arranque
+                    [s, h, tFinC, vibra] = curva_arranque(tA, A, gvec, u, t0, cfg);
+                    if ~isempty(h)
+                        k = tq <= tFinC;
+                        aL(k) = curva_rampas(tq(k) - t0, s, numel(h), cfg.curva_paso_s) * h;
+                        if vibra >= cfg.curva_ruido, t0 = t0 + s + curva_cola(h, cfg)*cfg.curva_paso_s; end
+                    end
+                end
                 tIni = max(tq(1), t0 - cfg.pre_integracion_s);   % integrar desde el reposo
             else
                 avisos{end+1} = 'No se pudo afinar el instante de arranque; se usó la detección básica.';
@@ -990,6 +1006,84 @@ for it = 1:3
     w = tq >= tOn - cfg.reposo_s & tq <= tOn - 0.1;
     if nnz(w) < 10, break, end
     g = median(Af(w, :), 1);
+end
+end
+
+function [s, h, tFin, vibra] = curva_arranque(tA, A, g, u, t0, cfg)
+% Curva del arranque (v2.6). En el primer pie el ruido del acelerómetro pesa más que
+% nada y el GPS todavía no ayuda, así que el empujón se ajusta por mínimos cuadrados a
+% las lecturas crudas con una curva a tramos rectos que arranca en t0 + s y nunca baja:
+%    y(t) = h0 + h(1)*r1(t) + ... + h(J)*rJ(t),   rj = rampa de 0 a 1 en el tramo j,  h >= 0
+% Para cada s lo demás es lineal; s se busca. Pesos de Huber: un golpe suelto cuenta
+% menos. h = [] si no hay lecturas suficientes; vibra = lo que las lecturas se salen de la curva.
+vibra = NaN; s = 0; h = []; tFin = t0 + cfg.curva_vent_s;
+k = tA >= t0 - 0.6 & tA <= t0 + cfg.curva_vent_s + 0.05;
+if nnz(k) < 30, return, end
+x = tA(k) - t0;
+y = (A(k, :) - g) * u.';
+w = zeros(numel(x), 1) + 1;
+[s, h, e] = curva_buscar(x, y, w, 0, 10, 0.02, cfg);
+for it = 1:2
+    lim = 1.5*max(0.3, 1.4826*median(abs(e)));
+    w = min(1, lim ./ max(1e-9, abs(e)));
+    if it == 1, n = 3; ps = 0.02; else, n = 6; ps = 0.01; end
+    [s, h, e] = curva_buscar(x, y, w, s, n, ps, cfg);
+end
+% el mínimo entre los pasos de 0.01 s (parábola): sin esto, un redondeo de los datos lo brinca un paso entero
+[~, ~, f0] = curva_ajustar(x, y, w, s, cfg);
+[~, ~, f1] = curva_ajustar(x, y, w, s - 0.01, cfg);
+[~, ~, f2] = curva_ajustar(x, y, w, s + 0.01, cfg);
+if f1 - 2*f0 + f2 > 0
+    s = s + max(-0.005, min(0.005, 0.005*(f1 - f2)/(f1 - 2*f0 + f2)));
+    [h, e] = curva_ajustar(x, y, w, s, cfg);
+end
+vibra = 1.4826*median(abs(e));
+end
+
+function [s, h, e] = curva_buscar(x, y, w, c, n, ps, cfg)
+% Prueba inicios alrededor de c y se queda con el que mejor explica las lecturas
+mejor = Inf; s = c; h = []; e = [];
+for i = -n:n
+    [hi, ei, sse] = curva_ajustar(x, y, w, c + i*ps, cfg);
+    if sse < mejor, mejor = sse; s = c + i*ps; h = hi; e = ei; end
+end
+end
+
+function [h, e, sse] = curva_ajustar(x, y, w, s, cfg)
+% Mínimos cuadrados con pesos para un inicio dado
+J = round(cfg.curva_vent_s/cfg.curva_paso_s);
+F = [zeros(numel(x), 1) + 1, curva_rampas(x, s, J, cfg.curva_paso_s)];
+N = F.' * (w .* F);
+b = F.' * (w .* y);
+N(1,1) = N(1,1) + 20;                       % la gravedad ya se midió en reposo: h0 casi 0
+for j = 2:J
+    N(j,j) = N(j,j) + cfg.curva_suave;  N(j+1,j+1) = N(j+1,j+1) + cfg.curva_suave;
+    N(j,j+1) = N(j,j+1) - cfg.curva_suave;  N(j+1,j) = N(j+1,j) - cfg.curva_suave;
+end
+usa = 1:J+1;
+while true                                  % el tramo que quiera bajar se queda plano y se ajusta otra vez
+    z = zeros(J+1, 1);
+    z(usa) = N(usa, usa) \ b(usa);
+    [q, p] = min(z(2:end));
+    if q >= 0, break, end
+    usa = usa(usa ~= p + 1);
+end
+h = z(2:end);
+e = y - F*z;
+sse = 20*z(1)^2 + cfg.curva_suave*sum(diff(h).^2) + sum(w .* e.^2);
+end
+
+function F = curva_rampas(x, s, J, paso)
+F = min(1, max(0, (x - s - (0:J-1)*paso)/paso));
+end
+
+function j0 = curva_cola(h, cfg)
+% Los primeros tramos casi planos no cuentan como movimiento
+j0 = 0; q = 0; total = sum(h);
+while j0 < numel(h) - 1
+    q = q + h(j0 + 1);
+    if q >= cfg.curva_cola*total, break, end
+    j0 = j0 + 1;
 end
 end
 

@@ -2,19 +2,24 @@
 /* analizar.js — Revisa corridas reales exportadas por Drag Tree y las compara con la boleta.
  *
  *   node analizar.js <zip|carpeta|foto del QR>... [--boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14.043@181.71"]
- *                    [--rollout 0.5] [--lag 0.9] [--cfg '{"peso_residuo":0.3}'] [--variantes] [--json]
+ *                    [--boletas boletas.json] [--rollout 0.5] [--lag 0.9] [--cfg '{"peso_residuo":0.3}'] [--variantes] [--json]
  *
  * --boleta     tiempos oficiales (texto o ruta a boleta.txt/.json). Si no se da, usa boleta.txt junto a la corrida.
  *              Velocidades en km/h; agrega "mph" si la boleta viene en millas (402=14.043@112.9mph).
+ * --boletas    varias corridas: {"AAAAMMDD_HHMMSS": "60=2.650 402=14.043@181.71", ...} (el sello lo dice leer_qr.js).
  * --rollout    rollout en pies para recalcular (por defecto el que tenía la app al medir).
  * --lag        retraso del GPS fijo en s (por defecto lo estima la app).
  * --cfg        cualquier otro parámetro de dragcore (JSON).
  * --variantes  tabla con varias combinaciones de rollout y retraso, ordenada por error contra la boleta.
  * --json       salida en JSON (para otros scripts).
+ *
+ * Al final dice qué pasó en cada corrida (ajustes, teléfono, GPS), cómo cambió contra la anterior y qué mover para la
+ * siguiente pasada (consejos.js). Para comparar dos pasadas se le dan las fotos de las dos.
  */
 'use strict';
 const K = require('./comun.js');
 const { isFin, f3, f1, sg, pad } = K;
+const { consejos, texto } = require('./consejos.js');
 
 const a = K.argumentos(process.argv.slice(2));
 if (!a._.length) { console.error('Uso: node analizar.js <zip|carpeta|foto del QR>... [--boleta "..."] [--rollout X] [--lag X] [--variantes] [--json]'); process.exit(1); }
@@ -31,13 +36,15 @@ function procesarCon(corrida, cambios) {
   return { R: C.procesar(corrida.gps, corrida.acc, cfg, corrida.gyr), cfg };
 }
 
-const salidaJson = [];
+const boletas = a.boletas ? JSON.parse(require('fs').readFileSync(a.boletas, 'utf8')) : {};
+const salidaJson = [], lista = [];
 for (const c of corridas) {
-  const boleta = boletaCli || c.boleta || null;
+  const boleta = boletaCli || K.parseBoleta(typeof boletas[c.sello] === 'object' ? JSON.stringify(boletas[c.sello]) : boletas[c.sello]) || c.boleta || null;
   const base = {};
   if (a.rollout !== undefined) base.rollout_ft = Number(a.rollout);
   if (a.lag !== undefined && a.lag !== 'auto') base.latencia_gps_s = Number(a.lag);
   const { R, cfg } = procesarCon(c, base);
+  lista.push({ c, R, cfg, boleta });
   const med = K.medir(C, R);
   const dif = K.diferencias(med, boleta);
   const info = { sello: c.sello, carpeta: c.carpeta, ok: R.ok, mensaje: R.mensaje, avisos: R.avisos, cfg, med, boleta, dif };
@@ -128,4 +135,6 @@ for (const c of corridas) {
   }
   salidaJson.push(info);
 }
-if (a.json) console.log(JSON.stringify({ dragcore: ruta, corridas: salidaJson }, (k, v) => (typeof v === 'number' && !isFin(v) ? null : v), 1));
+const guia = consejos(C, lista);
+if (!a.json) console.log('\n' + '='.repeat(60) + '\n' + texto(guia));
+if (a.json) console.log(JSON.stringify({ dragcore: ruta, corridas: salidaJson, consejos: guia }, (k, v) => (typeof v === 'number' && !isFin(v) ? null : v), 1));

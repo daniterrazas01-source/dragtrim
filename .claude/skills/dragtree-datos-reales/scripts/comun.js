@@ -213,7 +213,10 @@ function cfgDe(corrida, extra) {
   if (isFin(m.distancia_final)) cfg.distancia_final = m.distancia_final;
   cfg.t_inicio_busqueda = isFin(m.t_inicio_busqueda) ? m.t_inicio_busqueda : -Infinity;
   if (isFin(m.rollout_ft)) cfg.rollout_ft = m.rollout_ft;
-  if (m.usar_acc === false) cfg.usar_acc = false;      // solo lo trae el QR
+  const aj = m.ajustes || {};                          // desde la 0.8.8, en el QR y en el zip
+  if (m.usar_acc === false || aj.usar_acc === false) cfg.usar_acc = false;
+  if (isFin(aj.v_confirma_kmh)) cfg.v_confirma = aj.v_confirma_kmh / 3.6;
+  if (isFin(aj.t_confirma_s)) cfg.t_confirma = aj.t_confirma_s;
   return Object.assign(cfg, extra || {});
 }
 

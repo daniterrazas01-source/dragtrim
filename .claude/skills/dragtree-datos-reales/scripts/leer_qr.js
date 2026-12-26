@@ -306,6 +306,7 @@ function deFotos(rutas) {
 /** Lo que trae el QR, con la misma forma que lo que sale del zip (comun.js). */
 function aCorrida({ meta: m, gps, acc, gyr }, carpeta) {
   const meta = { version: 'app ' + m.a, distancia_final: m.D, t_inicio_busqueda: Number.isFinite(m.b) ? m.b : undefined, rollout_ft: m.r, simulada: !!m.d, de_qr: true };
+  Object.assign(meta, T.contexto(m));                    // ajustes y condiciones, con sus nombres completos
   if (m.g) meta.usar_acc = false;
   if (m.m) meta.telefono = m.m;
   if (m.e) meta.mensaje = m.e;

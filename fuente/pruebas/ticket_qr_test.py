@@ -34,7 +34,9 @@ PONER = """async (o) => {
   const cfg = Object.assign(DragCore.defaultConfig(), { distancia_final: 402.336, rollout_ft: 1, t_inicio_busqueda: t0 - 1.5 });
   const R = DragCore.procesar(gps, o.mala ? null : acc, cfg, gyr), f = new Date(2026, 11, 24, 12, 0, o.seed);
   const run = { id: +f, fecha: f.toISOString(), sello: '20261224_1200' + String(o.seed).padStart(2, '0'), demo: false, app: DragApp.version, cfg, ok: R.ok,
-    mensaje: R.mensaje, avisos: R.avisos || [], raw: { gps, acc, gyr } };
+    mensaje: R.mensaje, avisos: R.avisos || [], raw: { gps, acc, gyr },
+    con: { espera_s: 31.2, fin: 'meta', segundo_plano: false, pantalla_encendida: true, app_instalada: true, angulo_pantalla: 0, unidad: 'kmh', orientacion: 'no', navegador: 'Chrome 143',
+      bateria_pct: 63, cargando: false, clima_temp_c: 28.4, clima_humedad_pct: 35, clima_presion_hpa: 851.2, clima_hace_min: 12 } };
   if (R.ok) {
     const z = { t: [], v: [], d: [], a: [] };
     for (let i = 0; i < R.t.length; i += 5) { z.t.push(R.t[i] - R.tRo); z.v.push(R.v[i] * 3.6); z.d.push(R.d[i]); z.a.push(R.a[i]); }

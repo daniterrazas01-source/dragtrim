@@ -8,18 +8,19 @@ description: Analiza corridas reales de Drag Tree (la foto de la pantalla con QR
 Es lo que más le falta al proyecto: el algoritmo solo está validado en simulación y con dos boletas (11 oct y
 15 nov 2026, mismo teléfono y pista; la segunda está en `fuente/pruebas/datos/reales/`).
 
-Desde la v2.4 (15 nov) la fusión es por nodos y usa también la posición GPS; desde la v2.5 (25 dic) también el giroscopio.
+Desde la v2.4 (15 nov) la fusión es por nodos y usa también la posición GPS; desde la v2.5 (25 dic) también el giroscopio, y
+desde la v2.6 (mismo día) el arranque se ajusta a una curva.
 `analizar.js` dice qué se usó. Para ver lo que daba la app antes: `--cfg '{"fusion":"modelo","primer_pico":false}'`.
 
 ## Qué pedirle a Daniel (si falta)
 
 1. La **foto de los QR** de cada corrida: Historial → la corrida → "Pasar a Claude con QR", al pie del ticket (desde la
-   0.8.7; desde la 0.8.8 trae también el giroscopio). Es lo que Daniel prefiere: pasar el zip le cuesta trabajo. El **zip**
+   0.8.7; desde la 0.8.8 trae también el giroscopio, los ajustes y las condiciones). Es lo que Daniel prefiere: pasar el zip le cuesta trabajo. El **zip**
    (Historial → la corrida → Exportar) sirve igual; no hace falta descomprimirlo; si manda varios juntos en otro zip, también sirve.
 2. La **boleta** de esa corrida: foto o los números (reacción, 60 ft, 330 ft si viene, 201 m con
    velocidad, 1000 ft si viene, 402 m con velocidad) y si la velocidad viene en km/h o mph.
-3. Qué **teléfono** y dónde iba montado; si hizo stage como siempre.
-4. Si puede, hora y temperatura (para comparar días).
+3. Si algo cambió (soporte, lugar, llantas) y si hizo stage como siempre. El teléfono, los ajustes y cómo iba puesto ya vienen en
+   el QR desde la 0.8.8; el clima también, si lo tomó en Calcular en las 6 horas antes.
 
 Si manda la foto de la boleta, léela y confírmale los números antes de usarlos: un dígito mal leído
 arruina la calibración.
@@ -43,6 +44,25 @@ node $S/analizar.js foto.jpg --boleta "rt=0.622 60=2.650 201=9.339@132.40 402=14
   reflejo de lámpara encima, y mandarla como archivo o sin recortar.
 - La suma de verificación asegura que lo leído es lo que tenía el teléfono: si la corrida sale completa, no hay dígitos mal
   leídos. "Este dragcore da distinto que la app" significa otra cosa (abajo).
+
+## De pasada en pasada: qué pasó y qué mover
+
+Es lo que pidió Daniel (25 dic): mandar la foto de los QR y que le digas "ponle el rollout en .5, ponle el teléfono así", y luego el
+siguiente QR para comparar. `analizar.js` lo dice al final (`consejos.js`); con las fotos de dos o más pasadas, las compara:
+
+```bash
+node $S/analizar.js pasada1.jpg pasada2.jpg --boletas boletas.json
+```
+
+- **Qué pasó:** ajustes que usó la app, número de pasada, clima, cómo iba puesto el teléfono y cuánto se movió, GPS (precisión, pegado,
+  huecos), vibración, batería, segundo plano y la diferencia con la boleta.
+- **Para la siguiente pasada:** solo lo que los datos sostienen, con su número y qué tan seguro es. "Deja todo igual" es una respuesta
+  buena. Los umbrales están arriba en `consejos.js`.
+- **Rollout:** en 0 se pide 1 ft de una vez; el número fino, con 3 boletas o más. Probar otro rollout **no necesita otra pasada**: la
+  misma corrida se recalcula aquí (`--rollout 0.5`) y en la app ("Recalcular con mis ajustes actuales").
+- **La postura del teléfono no cambia el cálculo;** que se mueva en el soporte, sí.
+- Dáselo corto, en palabras suyas: está en la pista, con el teléfono en la mano. Uno o dos cambios por pasada; si mueve varias cosas a
+  la vez no se sabe cuál sirvió.
 
 ## El día de las ~10 pasadas (para dejar el ajuste final)
 

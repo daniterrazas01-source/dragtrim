@@ -1,4 +1,4 @@
-/* dragcore.js — Algoritmo del medidor Drag Tree (gemelo de drag_procesar.m v2.5)
+/* dragcore.js — Algoritmo del medidor Drag Tree (gemelo de drag_procesar.m v2.6)
  * Funciona en navegador (window.DragCore) y en Node (module.exports).
  * Unidades: tiempo [s], velocidad [m/s], distancia [m], aceleración [m/s^2].
  */
@@ -9,7 +9,7 @@
 
   function defaultConfig() {
     return {
-      version: 'beta 0.2 (algoritmo v2.5)',
+      version: 'beta 0.2 (algoritmo v2.6)',
       rollout_ft: 1.0,
       distancia_final: 402.336,
       hitos: [
@@ -35,6 +35,12 @@
       reposo_s: 0.7,         // s de reposo (en stage) usados para medir la gravedad
       pre_integracion_s: 0.2, // s antes del inicio desde donde se integra (auto aún quieto)
       primer_pico: true,     // el arranque se busca en el primer empujón fuerte (no en el mayor de todos)
+      curva_arranque: true,  // el empujón del arranque se ajusta a una curva que solo sube; quita el ruido del sensor en el primer pie
+      curva_vent_s: 0.8,     // s de arranque que se ajustan
+      curva_paso_s: 0.1,     // la curva puede cambiar de pendiente cada tantos s
+      curva_suave: 1,        // castigo a los cambios bruscos de pendiente
+      curva_cola: 0.10,      // lo que sube antes de esta parte del empujón no cuenta como primer movimiento
+      curva_ruido: 0.7,      // m/s²: si el teléfono vibra menos que esto, el primer movimiento lo da la recta del frente (ahí es más fina)
       busca_antes_s: 2.5,    // si el GPS se pega y avisa tarde, el arranque se busca hasta estos s antes de su última lectura quieta
       usar_giro: true,       // enderezar el acelerómetro con el giroscopio (si el teléfono se inclina en su soporte)
       // Fusión con el GPS (v2.4). 'nodos': corrección lineal a tramos ajustada a la velocidad GPS (con su
@@ -266,6 +272,56 @@
       g = [0, 1, 2].map(c => median(w.map(i => Af[c][i])));
     }
     return { t0: tOn, gvec: g, u, aL };
+  }
+
+  /* Curva del arranque (v2.6). En el primer pie el ruido del acelerómetro pesa más que nada y el GPS todavía no ayuda, así que el
+   * empujón se ajusta por mínimos cuadrados a las lecturas crudas con una curva a tramos rectos que arranca en s y nunca baja:
+   *   y(t) = h0 + h1·r1(t) + … + hJ·rJ(t),   rj = rampa de 0 a 1 en el tramo j,   h1..hJ ≥ 0
+   * Para cada s lo demás es lineal; s se busca. Pesos de Huber: un golpe suelto cuenta menos.
+   * Devuelve { s: primer movimiento, ruido: lo que vibra, fin, a(t) } o null si no hay lecturas suficientes. */
+  function curvaArranque(tA, A, g, u, t0, cfg) {
+    const x = [], y = [], paso = cfg.curva_paso_s, J = Math.round(cfg.curva_vent_s / paso), P = J + 1;
+    for (let i = 0; i < tA.length; i++) if (tA[i] >= t0 - 0.6 && tA[i] <= t0 + cfg.curva_vent_s + 0.05) {
+      x.push(tA[i] - t0); y.push((A[0][i] - g[0]) * u[0] + (A[1][i] - g[1]) * u[1] + (A[2][i] - g[2]) * u[2]);
+    }
+    const n = x.length; if (n < 30) return null;
+    let w = new Array(n).fill(1);
+    const rampa = (s, j, q) => Math.min(1, Math.max(0, (q - s - (j - 1) * paso) / paso));   // j = 1..J
+    const ajusta = (s) => {
+      const F = x.map(q => { const f = [1]; for (let j = 1; j <= J; j++) f.push(rampa(s, j, q)); return f; });
+      const N = Array.from({ length: P }, () => new Array(P).fill(0)), b = new Array(P).fill(0);
+      for (let i = 0; i < n; i++) for (let p = 0; p < P; p++) { b[p] += w[i] * F[i][p] * y[i]; for (let q = 0; q < P; q++) N[p][q] += w[i] * F[i][p] * F[i][q]; }
+      N[0][0] += 20;                                             // la gravedad ya se midió en reposo: h0 casi 0
+      for (let j = 1; j < J; j++) { N[j][j] += cfg.curva_suave; N[j + 1][j + 1] += cfg.curva_suave; N[j][j + 1] -= cfg.curva_suave; N[j + 1][j] -= cfg.curva_suave; }
+      let usa = []; for (let p = 0; p < P; p++) usa.push(p);
+      let h;
+      for (;;) {                                                 // el tramo que quiera bajar se queda plano y se ajusta otra vez
+        const z = resolver(usa.map(p => usa.map(q => N[p][q])), usa.map(p => b[p])); if (!z) return null;
+        h = new Array(P).fill(0); usa.forEach((p, k) => { h[p] = z[k]; });
+        let peor = 0; for (let p = 1; p < P; p++) if (h[p] < 0 && (!peor || h[p] < h[peor])) peor = p;
+        if (!peor) break;
+        usa = usa.filter(p => p !== peor);
+      }
+      let sse = 20 * h[0] * h[0]; for (let j = 1; j < J; j++) sse += cfg.curva_suave * (h[j + 1] - h[j]) ** 2;
+      const e = F.map((f, i) => { let q = y[i]; for (let p = 0; p < P; p++) q -= f[p] * h[p]; sse += w[i] * q * q; return q; });
+      return { s, h, sse, e };
+    };
+    const busca = (c, k, ps) => { let m = null; for (let i = -k; i <= k; i++) { const q = ajusta(c + i * ps); if (q && (!m || q.sse < m.sse)) m = q; } return m; };
+    let m = busca(0, 10, 0.02);
+    for (const [k, ps] of [[3, 0.02], [6, 0.01]]) {
+      if (!m) return null;
+      const lim = 1.5 * Math.max(0.3, 1.4826 * median(m.e.map(Math.abs)));
+      w = m.e.map(q => Math.min(1, lim / Math.max(1e-9, Math.abs(q))));
+      m = busca(m.s, k, ps);
+    }
+    if (!m) return null;
+    // el mínimo entre los pasos de 0.01 s (parábola): sin esto, un redondeo de los datos lo brinca un paso entero
+    const m1 = ajusta(m.s - 0.01), m2 = ajusta(m.s + 0.01), cur = m1 && m2 ? m1.sse - 2 * m.sse + m2.sse : 0;
+    if (cur > 0) m = ajusta(m.s + Math.max(-0.005, Math.min(0.005, 0.005 * (m1.sse - m2.sse) / cur))) || m;
+    // los primeros tramos casi planos (menos de cfg.curva_cola del empujón) no cuentan como movimiento
+    const total = m.h.slice(1).reduce((q, x) => q + x, 0); let j0 = 0;
+    for (let q = 0; j0 < J - 1; j0++) { q += m.h[j0 + 1]; if (q >= cfg.curva_cola * total) break; }
+    return { s: t0 + m.s + j0 * paso, ruido: 1.4826 * median(m.e.map(Math.abs)), fin: t0 + cfg.curva_vent_s, a: (q) => { let r = 0; for (let j = 1; j <= J; j++) r += m.h[j] * rampa(m.s, j, q - t0); return r; } };
   }
 
   // Mínimos cuadrados sin término independiente: e ≈ p0*x1 + p1*x2
@@ -603,7 +659,15 @@
         tIni = t0;
         if (cfg.refinar_inicio) {
           const ref = refinarInicio(tq, Af, gvec, kPk, cfg);
-          if (ref) { t0 = ref.t0; gvec = ref.gvec; u = ref.u; aL = ref.aL; tIni = Math.max(tq[0], t0 - cfg.pre_integracion_s); }
+          if (ref) {
+            t0 = ref.t0; gvec = ref.gvec; u = ref.u; aL = ref.aL; tIni = Math.max(tq[0], t0 - cfg.pre_integracion_s);
+            const cu = cfg.curva_arranque ? curvaArranque(tA, A, gvec, u, t0, cfg) : null;
+            if (cu) {
+              for (let i = 0; i < tq.length; i++) if (tq[i] <= cu.fin) aL[i] = cu.a(tq[i]);
+              if (cu.ruido >= cfg.curva_ruido) t0 = cu.s;
+              tIni = Math.max(tq[0], t0 - cfg.pre_integracion_s);
+            }
+          }
           else avisos.push('No se pudo afinar el instante de arranque; se usó la detección básica.');
         }
         if (Math.abs(t0 - t0g) > 1.5) avisos.push(`El arranque del acelerómetro y el del GPS difieren ${(t0 - t0g).toFixed(1)} s.`);
@@ -782,6 +846,7 @@
     Object.assign(R, {
       ok: true, mensaje: 'OK',
       t: Array.from(t), v: Array.from(v), d: Array.from(d), a: Array.from(a),
+      ejes: { arriba: gvec.map((x) => x / Math.hypot(...gvec)), adelante: Array.from(u) },   // en los ejes del teléfono: cómo iba puesto
       t0, tRo, tFin, tQ, hitos, t_0_100, t_0_60mph, trampa_kmh: trampa, completo, est, calidad: cal,
       gps: { t: tG.map(x => x - lag), v: vG.slice() },
     });
