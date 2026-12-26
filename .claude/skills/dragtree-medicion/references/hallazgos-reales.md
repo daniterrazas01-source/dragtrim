@@ -121,8 +121,24 @@ achicadas al 60 %). Dos no estaban en el proyecto y no tienen boleta:
    mejora real está vista, no demostrada.** El +0.11 del 1/4 no lo quita: sigue apuntando al largo de la pista.
 5. El retraso del GPS se buscaba a saltos de 0.02 s, y un redondeo mínimo movía el resultado hasta 8 ms; ahora se afina.
 
-La de 5:19 llegó después con giroscopio (QR de la 0.8.8): 1.587 / 7.286 / 11.470 con rollout 1, contra 1.558 / 7.282 / 11.463 sin él. El
-teléfono se inclinó hasta 22°, y el ajuste con el GPS pasó de 0.28 a 0.43. Sin boleta no se sabe cuál 60 ft es el bueno.
+### Las tres con giroscopio (fotos de los QR de la 0.8.8, misma noche; las tres se leyeron completas)
+
+Rollout 1 ft, 60 ft / 1/8 / 1/4 y trampa del 1/4:
+
+| Corrida | Con giroscopio (lo que da la app) | Sin giroscopio | Inclinación del teléfono | Retraso GPS |
+|---|---|---|---|---|
+| 1:25 p.m. | 1.747 / 7.365 / 11.447 @ 194.8 | 1.647 / 7.335 / 11.436 | 16° | 0.00 s |
+| 3:49 p.m. | 1.590 / 7.374 / 11.503 @ 184.7 | 1.564 / 7.391 / 11.505 | 13° | 0.57 s |
+| 5:19 p.m. | 1.587 / 7.286 / 11.470 @ 187.5 | 1.558 / 7.282 / 11.463 | 21° | 0.77 s |
+
+- **El teléfono se fue hacia atrás en las tres**, en el primer segundo y medio, y se quedó así casi toda la corrida. Ese día iba suelto,
+  sin soporte. En la de 1:25 iba además de lado (la parte de arriba hacia la izquierda).
+- **El 1/4 casi no depende del giroscopio (≤ 0.011 s); el 60 ft sí:** 0.03 s en dos corridas y 0.10 s en la de 1:25. Ese 60 ft es el menos
+  confiable de los tres, y no hay boleta para revisarlo.
+- **El retraso del GPS cambia de una corrida a otra en el mismo teléfono y el mismo día** (0 a 0.77 s). El 0 de la de 1:25 es real: con
+  0.2 s o más el ajuste con el GPS se dispara (de 0.6 a más de 3). No se puede calibrar una vez y dejarlo fijo; hay que estimarlo en cada una.
+- `giro_max_deg` cuenta también lo que gira sobre la vertical (dar vuelta, moverse de lado): en la de 1:25 dice 24° y la inclinación
+  fue 16°. Para el cálculo no importa; para el consejo, exagera.
 
 ## Métodos numéricos: qué ayudó y qué no (25 dic 2026, algoritmo v2.6)
 

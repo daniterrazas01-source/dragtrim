@@ -243,7 +243,7 @@ function una(C, x) {
   if (!aj.usar_acc) cambiar.push(cambio('Prende el acelerómetro en Ajustes', 'esta corrida se midió solo con GPS (~1 lectura por segundo)', 'alta'));
   else if (!hayAcc) cambiar.push(cambio('Da permiso de sensores de movimiento al navegador', 'no llegó ninguna lectura útil del acelerómetro', 'alta'));
   else if (!c.gyr && desdeVersion(meta.version, CON_GIRO_DESDE)) cambiar.push(cambio('Revisa el permiso de movimiento y orientación del navegador', 'no llegó el giroscopio: si el teléfono se inclina, no se puede corregir', 'media'));
-  if (giro > GIRO_APRIETA_DEG) cambiar.push(cambio('Aprieta más el soporte del teléfono', `se inclinó ${giro.toFixed(1)}° durante la corrida (tope ${GIRO_APRIETA_DEG}°)`, giro > GIRO_MUCHO_DEG ? 'alta' : 'media'));
+  if (giro > GIRO_APRIETA_DEG) cambiar.push(cambio('Fija mejor el teléfono: en un soporte firme y apretado, no suelto', `se inclinó ${giro.toFixed(1)}° durante la corrida (tope ${GIRO_APRIETA_DEG}°)`, giro > GIRO_MUCHO_DEG ? 'alta' : 'media'));
   if (q.ruido_reposo > VIB_REPOSO) cambiar.push(cambio('Usa un apoyo más rígido para el teléfono', `vibraba ${q.ruido_reposo.toFixed(2)} m/s² antes de salir (tope ${VIB_REPOSO})`, 'media'));
   const malGps = [];
   if (hacc > HACC_M) malGps.push(`precisión de ±${hacc.toFixed(0)} m`);
