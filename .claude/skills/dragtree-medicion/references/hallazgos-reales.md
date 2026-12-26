@@ -128,17 +128,38 @@ Rollout 1 ft, 60 ft / 1/8 / 1/4 y trampa del 1/4:
 | Corrida | Con giroscopio (lo que da la app) | Sin giroscopio | Inclinación del teléfono | Retraso GPS |
 |---|---|---|---|---|
 | 1:25 p.m. | 1.747 / 7.365 / 11.447 @ 194.8 | 1.647 / 7.335 / 11.436 | 16° | 0.00 s |
-| 3:49 p.m. | 1.590 / 7.374 / 11.503 @ 184.7 | 1.564 / 7.391 / 11.505 | 13° | 0.57 s |
+| 3:49 p.m. | 1.590 / 7.374 / 11.503 @ 184.7 | 1.564 / 7.391 / 11.505 | 14° | 0.57 s |
 | 5:19 p.m. | 1.587 / 7.286 / 11.470 @ 187.5 | 1.558 / 7.282 / 11.463 | 21° | 0.77 s |
 
-- **El teléfono se fue hacia atrás en las tres**, en el primer segundo y medio, y se quedó así casi toda la corrida. Ese día iba suelto,
-  sin soporte. En la de 1:25 iba además de lado (la parte de arriba hacia la izquierda).
-- **El 1/4 casi no depende del giroscopio (≤ 0.011 s); el 60 ft sí:** 0.03 s en dos corridas y 0.10 s en la de 1:25. Ese 60 ft es el menos
-  confiable de los tres, y no hay boleta para revisarlo.
+- **El teléfono se fue hacia atrás en las tres**, en el primer segundo y medio, y se quedó así casi toda la corrida: iba suelto en la
+  guantera (Daniel, 25 dic). En la de 1:25 iba además de lado (la parte de arriba hacia la izquierda).
+- **La corrección está comprobada sin GPS ni boleta:** el carro no vuela, así que la velocidad vertical integrada del acelerómetro debe
+  dar ~0. A los 3 s, sin giroscopio daba 11 / 10 / 19 km/h; con él, −0.3 / −2.9 / −0.9. Por eso, de los dos 60 ft de la de 1:25 el creíble
+  es 1.747, no 1.647.
+- **El 1/4 casi no depende del giroscopio (≤ 0.011 s); el 60 ft sí:** 0.03 s en dos corridas y 0.10 s en la de 1:25. No hay boleta de esa para
+  confirmarlo.
 - **El retraso del GPS cambia de una corrida a otra en el mismo teléfono y el mismo día** (0 a 0.77 s). El 0 de la de 1:25 es real: con
   0.2 s o más el ajuste con el GPS se dispara (de 0.6 a más de 3). No se puede calibrar una vez y dejarlo fijo; hay que estimarlo en cada una.
-- `giro_max_deg` cuenta también lo que gira sobre la vertical (dar vuelta, moverse de lado): en la de 1:25 dice 24° y la inclinación
-  fue 16°. Para el cálculo no importa; para el consejo, exagera.
+- `giro_max_deg` contaba también lo que gira sobre la vertical (24° en la de 1:25, cuando se inclinó 16°). Desde la 0.8.9 es solo lo que se
+  aparta la vertical, del arranque a la meta. No entra al cálculo: los tiempos no cambian.
+- **Decisión de Daniel (25 dic):** no afinar el cálculo para un teléfono suelto; de ahora en adelante irá fijo. Idea guardada para revisar
+  con las ~10 pasadas: usar "velocidad vertical = 0" para corregir lo que le falte al giroscopio (en la de 3:49 sobran ~2°).
+
+### Las dos corridas con boleta juntas (25 dic 2026)
+
+Daniel recuperó de su historial la del 11 de octubre (QR de la 0.8.8; sin giroscopio, el teléfono parado y vibrando 2 m/s² en reposo).
+Con el rollout de 0.5 de ese día, la app de entonces (beta 0.4) daba +0.003 / +0.137 / +0.162 s contra la boleta; la de hoy, +0.018 / +0.062 / +0.076.
+
+| Rollout | 11 oct (60 ft / 1/8 / 1/4) | 15 nov 3:49 | RMS 60 ft | RMS todo |
+|---|---|---|---|---|
+| 0.5 | +0.018 / +0.062 / +0.076 | +0.062 / +0.115 / +0.195 | 0.046 | 0.104 |
+| 0.7 | −0.031 / +0.012 / +0.027 | +0.027 / +0.080 / +0.160 | 0.029 | 0.076 |
+| 1.0 | −0.094 / −0.050 / −0.035 | −0.016 / +0.037 / +0.118 | 0.067 | 0.068 |
+
+- El 60 ft pide 0.57 ft en una y 0.88 en la otra. **Recomendación a Daniel: 0.7 mientras tanto** (antes se le dijo 1, con una sola boleta).
+- En las dos, después de cuadrar el 60 ft, el error crece con la distancia (1/4: +0.058 y +0.133). `calibrar.js` con las dos: lo mejor es rollout
+  0.53 y pista de 395.9 m (RMS 0.046 s contra 0.066 con la pista oficial). Apoya lo de los pies de 30 cm, pero con 2 corridas no se
+  puede validar: no se cambia nada en la app.
 
 ## Métodos numéricos: qué ayudó y qué no (25 dic 2026, algoritmo v2.6)
 
@@ -165,7 +186,7 @@ un simulador hecho a su medida) y las tres corridas del 15 nov.
 - Confirmar el largo de la pista (del haz de stage a la meta) y juntar más boletas; si mide 396 m, un ajuste de "pista" en
   la app.
 - Las ~10 pasadas con boleta que Daniel piensa dar en su próximo evento: con eso `calibrar.js` decide rollout y largo de la pista.
-- A Daniel se le recomendó rollout 1.0 (o 0.8) en vez de 0, y soporte firme.
+- A Daniel se le recomendó rollout 0.7 (25 dic, con dos boletas) y el teléfono fijo.
 
 ## Calibrar con boleta (función acordada para la app)
 

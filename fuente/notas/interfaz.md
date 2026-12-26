@@ -112,6 +112,8 @@ tablet y se la manda a Claude; para leerla, skill `dragtree-datos-reales`.
   sabiendo leer el anterior: puede haber teléfonos con la versión vieja.
 - Probado con fotos simuladas (`foto_falsa.py`) y con las primeras 3 fotos de Daniel (25 dic, formato 1): se leyeron completas.
   La primera foto real con giroscopio (formato 2, 0.8.8, corrida de 5:19) también se leyó completa: de noche, cuarto oscuro, a la primera.
+- **Teléfono firme o suelto** (0.8.9): el renglón "Teléfono" de "Calidad de los datos" dice "firme (4°)" o "se inclinó 16°, corregido". El
+  límite es 10°: fijo, el puro cabeceo del carro da 4–5° en simulación; suelto en la guantera dio 14, 16 y 21° de verdad.
 - Un renglón nuevo en "Calidad de los datos" va con valor corto: si es largo, apachurra la columna de los nombres.
 
 ## Atajos de Medir

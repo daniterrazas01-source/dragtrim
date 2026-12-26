@@ -6,7 +6,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, DIST = ROOT / 'src', ROOT / 'dist'
 DIST.mkdir(exist_ok=True)
-VERSION = 'v-0.8.8'
+VERSION = 'v-0.8.9'
 _app = (SRC / 'app.js').read_text(encoding='utf-8')
 assert f"APP_VERSION = '{VERSION[2:]}'" in _app, f'la versión de app.js y la de aquí ({VERSION}) no son la misma: el teléfono no se enteraría de la nueva'
 

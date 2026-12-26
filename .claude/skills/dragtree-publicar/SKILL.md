@@ -43,8 +43,8 @@ Tarda unos 8 min (corre varias a la vez), casi el límite de un comando normal: 
 ## Versión
 
 Va en dos lugares, con el mismo número:
-- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.8'`; se ve en Ajustes).
-- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.8'`; `build.py` no arma si no coinciden; nombre de la caché del service worker: si no cambia, el teléfono no
+- `APP_VERSION` en `fuente/app/src/app.js` (`'0.8.9'`; se ve en Ajustes).
+- `VERSION` en `fuente/app/tools/build.py` (`'v-0.8.9'`; `build.py` no arma si no coinciden; nombre de la caché del service worker: si no cambia, el teléfono no
   se entera de la versión nueva).
 
 ## Publicar (cuando Daniel lo pide)

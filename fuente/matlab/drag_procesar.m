@@ -76,7 +76,7 @@ t0g = t0_por_gps(tG, vG, iQ, iRun);
 %% 2-4) Acelerómetro: gravedad, arranque y eje longitudinal
 usarAcc = cfg.usar_acc && isstruct(accd) && isfield(accd, 'a') && size(accd.a, 1) >= 20;
 ruido = NaN; gvec = nan(1,3); u = nan(1,3); tA = []; tIni = NaN; descartadas = 0;
-fusionUsada = ''; posUsadas = 0; desfasePos = NaN; ajusteGps = NaN; giroMax = NaN;
+fusionUsada = ''; posUsadas = 0; desfasePos = NaN; ajusteGps = NaN; giroQ = [];
 if usarAcc
     tA = accd.t(:); A = double(accd.a);
     okA = isfinite(tA) & all(isfinite(A), 2);
@@ -94,8 +94,8 @@ if usarAcc
         avisos{end+1} = 'El acelerómetro reportaba en g; se convirtió a m/s^2.';
     end
     if ~isempty(gyr)
-        [Ae, gm] = enderezar(tA, A, gyr, tQ);
-        if ~isempty(Ae), A = Ae; giroMax = gm; end
+        [Ae, gq] = enderezar(tA, A, gyr, tQ);
+        if ~isempty(Ae), A = Ae; giroQ = gq; end
     end
     tq = (max(tA(1), tQ - 5) : dt : tA(end)).';
     Af = interp1(tA, A, tq, 'linear');
@@ -264,6 +264,19 @@ trampa = cfg.dist_trampa_m / (tFin - tF1) * 3.6;        % NaN si no llegó
 completo = isfinite(tFin);
 if ~completo, tFin = t(end); end
 
+% Lo más que se inclinó el teléfono del arranque a la meta: cuánto se apartó la
+% vertical (dar vuelta no cuenta, solo cabecear o ladearse)
+giroMax = NaN;
+if ~isempty(giroQ)
+    giroMax = 0;
+    w = gvec(:) / norm(gvec);
+    enCorrida = tA >= t0 & tA <= tFin;
+    Qc = giroQ(enCorrida, :);
+    c = 1 - 2*(sum(Qc.^2, 2) - (Qc*w).^2);
+    g = max(acos(max(-1, min(1, c))))*180/pi;
+    if g > giroMax, giroMax = g; end
+end
+
 %% Estadísticas y calidad
 seg = t <= tFin;
 est.tiempo_total    = tFin - tRo;
@@ -289,7 +302,7 @@ cal.pos_gps_usadas = posUsadas;
 cal.desfase_pos_m  = desfasePos;
 cal.gps_descartadas = descartadas;
 cal.ajuste_gps     = ajusteGps;     % qué tan bien cuadra el resultado con el GPS (~1 o menos: bien)
-cal.giro_max_deg   = giroMax;       % lo más que se inclinó el teléfono desde el stage (NaN: sin giroscopio)
+cal.giro_max_deg   = giroMax;       % lo más que se inclinó el teléfono durante la corrida (NaN: sin giroscopio)
 cal.t_inicio_integracion = tIni;
 cal.mov_ignorados  = nIgn;        % movimientos previos descartados (burnout, alineación...)
 cal.v_max_ignorado_kmh = vIgn * 3.6;
@@ -406,12 +419,12 @@ D = Af(w, :) - median(Af(w, :), 1);
 s = sqrt(sum(sum(D.^2)) / nnz(w));
 end
 
-function [Ae, giroMax] = enderezar(tA, A, gyr, tQ)
+function [Ae, Q] = enderezar(tA, A, gyr, tQ)
 % Con el giroscopio, cada lectura del acelerómetro se pone en la postura que el
 % teléfono tenía en el stage: si se inclina en su soporte (12 grados se vieron en
-% la pista), la gravedad ya no se cuela como aceleración. giroMax: lo más que se
-% inclinó, en grados. Ae = [] si el giroscopio no alcanza.
-Ae = []; giroMax = NaN;
+% la pista), la gravedad ya no se cuela como aceleración. Q: el giro acumulado de
+% cada lectura (parte vectorial del cuaternión). Ae = [] si el giroscopio no alcanza.
+Ae = []; Q = [];
 tW = gyr.t(:); W = double(gyr.w);
 okW = isfinite(tW) & all(isfinite(W), 2);
 tW = tW(okW); W = W(okW, :) * pi/180;
@@ -422,7 +435,7 @@ if nnz(q) < 30, return, end
 cero = sum(W(q, :), 1) / nnz(q);
 if norm(cero) > 3*pi/180, return, end                % se estaba moviendo
 Wi = interp1(tW, W - cero, min(max(tA, tW(1)), tW(end)));
-Ae = A; giroMax = 0;
+Ae = A; Q = zeros(n, 3);
 q0 = 1; q1 = 0; q2 = 0; q3 = 0;                      % giro acumulado (cuaternión)
 for i = 1:n
     if i > 1 && tA(i) > tQ - 2.75
@@ -440,7 +453,7 @@ for i = 1:n
     Ae(i, 1) = (1 - 2*(q2^2 + q3^2))*x + 2*(q1*q2 - q0*q3)*y + 2*(q1*q3 + q0*q2)*z;
     Ae(i, 2) = 2*(q1*q2 + q0*q3)*x + (1 - 2*(q1^2 + q3^2))*y + 2*(q2*q3 - q0*q1)*z;
     Ae(i, 3) = 2*(q1*q3 - q0*q2)*x + 2*(q2*q3 + q0*q1)*y + (1 - 2*(q1^2 + q2^2))*z;
-    giroMax = max(giroMax, 2*acos(min(1, abs(q0)))*180/pi);
+    Q(i, 1) = q1; Q(i, 2) = q2; Q(i, 3) = q3;
 end
 end
 

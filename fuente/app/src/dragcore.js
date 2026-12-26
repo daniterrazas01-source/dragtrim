@@ -508,7 +508,7 @@
   /* Con el giroscopio, cada lectura del acelerómetro se pone en la postura que el teléfono tenía en el stage: si se
    * inclina en su soporte (12° se vieron en la pista), la gravedad ya no se cuela como aceleración.
    * gyr: {t, a, b, g} = rotationRate alpha, beta, gamma del navegador = giro sobre los ejes x, y, z, en °/s.
-   * Devuelve { A, max } (max: lo más que se inclinó, en grados) o null si el giroscopio no alcanza. */
+   * Devuelve { A, q } (q: el giro acumulado de cada lectura, parte vectorial del cuaternión) o null si el giroscopio no alcanza. */
   function enderezar(tA, A, gyr, tQ) {
     const ig = []; for (let i = 0; i < gyr.t.length; i++) if (isFin(gyr.t[i]) && isFin(gyr.a[i]) && isFin(gyr.b[i]) && isFin(gyr.g[i])) ig.push(i);
     const n = tA.length, tW = ig.map(i => gyr.t[i]);
@@ -520,8 +520,8 @@
     const cero = W.map(w => rep.reduce((s, i) => s + w[i], 0) / rep.length);
     if (Math.hypot(...cero) > 3 * Math.PI / 180) return null;      // se estaba moviendo
     const Wi = W.map((w, c) => interpMany(tW, w.map(x => x - cero[c]), tA));
-    const out = [new Array(n), new Array(n), new Array(n)];
-    let q0 = 1, q1 = 0, q2 = 0, q3 = 0, max = 0;                   // giro acumulado (cuaternión)
+    const out = [new Array(n), new Array(n), new Array(n)], Q = new Array(n);
+    let q0 = 1, q1 = 0, q2 = 0, q3 = 0;                            // giro acumulado (cuaternión)
     for (let i = 0; i < n; i++) {
       if (i > 0 && tA[i] > tQ - 2.75) {
         const h = Math.min(tA[i] - tA[i - 1], 0.25) / 2;
@@ -534,9 +534,9 @@
       out[0][i] = (1 - 2 * (q2 * q2 + q3 * q3)) * x + 2 * (q1 * q2 - q0 * q3) * y + 2 * (q1 * q3 + q0 * q2) * z;
       out[1][i] = 2 * (q1 * q2 + q0 * q3) * x + (1 - 2 * (q1 * q1 + q3 * q3)) * y + 2 * (q2 * q3 - q0 * q1) * z;
       out[2][i] = 2 * (q1 * q3 - q0 * q2) * x + 2 * (q2 * q3 + q0 * q1) * y + (1 - 2 * (q1 * q1 + q2 * q2)) * z;
-      max = Math.max(max, 2 * Math.acos(Math.min(1, Math.abs(q0))) * 180 / Math.PI);
+      Q[i] = [q1, q2, q3];
     }
-    return { A: out, max };
+    return { A: out, q: Q };
   }
 
   // ------------------------------------------------------------ procesar
@@ -583,7 +583,7 @@
 
     // 2-4) Acelerómetro
     let usarAcc = !!(cfg.usar_acc && acc && acc.t && acc.t.length >= 20);
-    let giroMax = NaN, ruido = NaN, gvec = [NaN, NaN, NaN], u = [NaN, NaN, NaN], accHz = NaN;
+    let giroQ = null, ruido = NaN, gvec = [NaN, NaN, NaN], u = [NaN, NaN, NaN], accHz = NaN;
     let tq, aL, t0, tIni;
     if (usarAcc) {
       let ia = [];
@@ -611,7 +611,7 @@
         avisos.push('El acelerómetro reportaba en g; se convirtió a m/s².');
       }
       const E = gyr ? enderezar(tA, A, gyr, tQ) : null;
-      if (E) { A = E.A; giroMax = E.max; }
+      if (E) { A = E.A; giroQ = E.q; }
       tq = range(Math.max(tA[0], tQ - 5), tA[tA.length - 1], dt);
       const k = Math.max(1, Math.round(cfg.suavizado_s * cfg.fs));
       var Af = [0, 1, 2].map(c => movmean(interpMany(tA, A[c], tq), k));
@@ -797,6 +797,16 @@
     const completo = isFin(tFin);
     if (!completo) tFin = t[t.length - 1];
 
+    // Lo más que se inclinó el teléfono del arranque a la meta: cuánto se apartó la vertical (dar vuelta no cuenta, solo cabecear o ladearse)
+    let giroMax = giroQ ? 0 : NaN;
+    if (giroQ) {
+      const n = Math.hypot(...gvec), w = gvec.map(x => x / n);
+      for (let i = 0; i < tA.length; i++) if (tA[i] >= t0 && tA[i] <= tFin) {
+        const [x, y, z] = giroQ[i], p = x * w[0] + y * w[1] + z * w[2], g = Math.acos(Math.max(-1, Math.min(1, 1 - 2 * (x * x + y * y + z * z - p * p)))) * 180 / Math.PI;
+        if (g > giroMax) giroMax = g;
+      }
+    }
+
     // Estadísticas
     let amax = -Infinity, asum = 0, an = 0, vmax = 0;
     for (let i = 0; i < t.length; i++) {
@@ -828,7 +838,7 @@
       desfase_pos_m: desfasePos,
       gps_descartadas: descartadasGps,
       ajuste_gps: ajusteGps,       // qué tan bien cuadra el resultado con el GPS (~1 o menos: bien)
-      giro_max_deg: giroMax,       // lo más que se inclinó el teléfono desde el stage (NaN: sin giroscopio)
+      giro_max_deg: giroMax,       // lo más que se inclinó el teléfono durante la corrida (NaN: sin giroscopio)
       mov_ignorados: prev.n,
       v_max_ignorado_kmh: prev.vmax * 3.6,
       dist_pos_m: NaN,

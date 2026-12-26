@@ -38,7 +38,7 @@ const limpio = caso(5);
 {
   const x = caso(4, (c) => { const s = C.simularSesion({ seed: 4, gps_hz: 1, acc_hz: 60, lag_gps: 0.3, giro: true, giro_ruido: 0.3, incl_salto_deg: 12 }), t0 = s.verdad.t_arranque; c.gps = corta(s.gps, t0 - 20); c.acc = corta(s.acc, t0 - 8); c.gyr = corta(s.gyr, t0 - 8); });
   const r = uno(x), g = r.corridas[0].datos.giro_max_deg;
-  ok(g > 5 && hay(r, /Aprieta más el soporte/), `teléfono que se inclina en el soporte (${g.toFixed(1)}°): apretar`);
+  ok(g > 10 && hay(r, /Fija mejor el teléfono/), `teléfono que se inclina (${g.toFixed(1)}°): apretar`);
 }
 {
   const x = caso(5, (c, t0) => { c.gps.v = c.gps.v.map((v, i) => (c.gps.t[i] > t0 + 1.2 && c.gps.t[i] < t0 + 2.8 ? 0.2 : v)); });
@@ -138,6 +138,13 @@ function conBoletas(real, corto) {
   // dos pasadas con distinto rollout: se comparan con el mismo reloj
   const a = caso(21), b = caso(21, (c) => { c.sello = '20261225_130000'; c.meta.ajustes.rollout_ft = c.meta.rollout_ft = 0.5; c.meta.condiciones.pasada = 3; }), r = consejos(C, [a, b]);
   ok(/60 ft [+-]0\.000 .*1\/4 mi [+-]0\.000/.test(r.juntas.comparar[1]) && /rollout 1 → 0\.5 ft/.test(r.juntas.comparar[1]) && /me falta 1/.test(r.juntas.comparar[0]), 'dos pasadas: ' + r.juntas.comparar.join(' '));
+}
+
+{
+  // la inclinación es cuánto se aparta la vertical: dar vuelta en el soporte (o el carro que cambia de rumbo) no cuenta
+  const inc = (o) => { const s = C.simularSesion(Object.assign({ seed: 4242, gps_hz: 1, acc_hz: 60, giro: true, incl_dur_s: 0.3 }, o)); return C.procesar(s.gps, s.acc, { rollout_ft: 1 }, s.gyr).calidad.giro_max_deg; };
+  const fijo = inc({}), vuelta = inc({ incl_yaw_deg: 60 }), cabeceo = inc({ incl_salto_deg: 30 });
+  ok(fijo < 10 && Math.abs(vuelta - fijo) < 2 && cabeceo > 10, `inclinación: fijo ${fijo.toFixed(1)}°, dando vuelta ${vuelta.toFixed(1)}°, cabeceando ${cabeceo.toFixed(1)}°`);
 }
 
 // ---- la corrida real

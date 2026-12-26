@@ -20,7 +20,7 @@ const ROLL_CASI_CERO_FT = 0.3;  // con menos que esto el reloj corre desde el pr
 const ROLL_RAZONABLE = [0.4, 1.4];   // fuera de aquí probablemente no es rollout
 const LEJOS_S = 0.05;           // lo que se debe separar el 1/8 o el 1/4 (ya sin rollout) para avisar
 const CUADRA_60_S = 0.03;       // el 60 ft "cuadra" si difiere menos que esto
-const GIRO_APRIETA_DEG = 5;     // el teléfono se movió en su soporte
+const GIRO_APRIETA_DEG = 10;    // el teléfono se movió; con menos puede ser el puro cabeceo del carro (fijo, en simulación: 4–5°, 1 de 240 pasa de 10). El mismo número en app.js
 const GIRO_MUCHO_DEG = 12;      // se movió mucho
 const VIB_REPOSO = 0.35;        // m/s² de vibración antes de salir
 const HACC_M = 8;               // precisión del GPS peor que esto es mala
@@ -136,15 +136,6 @@ function sacudida(a, desde, hasta) {
   }
   return n > 10 ? Math.sqrt(s / n) : NaN;
 }
-// Cuánto se inclinó el teléfono hasta la meta (lo de después, p. ej. agarrarlo para pararlo, no cuenta)
-function giroEnCorrida(C, c, R, cfg) {
-  const todo = R.calidad.giro_max_deg;
-  if (!(todo > GIRO_APRIETA_DEG) || !c.acc || !c.gyr) return todo;
-  const corta = (o) => { const n = o.t.findIndex((x) => x > R.tFin + 0.3), r = {}; for (const k in o) r[k] = n < 0 ? o[k] : o[k].slice(0, n); return r; };
-  const R2 = C.procesar(c.gps, corta(c.acc), cfg, corta(c.gyr));
-  return R2.ok && isFin(R2.calidad.giro_max_deg) ? R2.calidad.giro_max_deg : todo;
-}
-
 // ------------------------------------------------------------------ rollout
 /** Rollout (0 a 2 ft) con el que el 60 ft de esta corrida queda igual a la boleta, y su margen por el error de la medición.
  *  El rollout solo cambia desde dónde corre el cronómetro (tRo en dragcore): con R.t y R.d es lo mismo que procesar de nuevo. */
@@ -192,11 +183,11 @@ function una(C, x) {
   }
 
   // cómo iba el teléfono y cuánto se movió
-  const pos = ok ? postura(R, meta) : null, giro = ok ? giroEnCorrida(C, c, R, cfg) : NaN;
+  const pos = ok ? postura(R, meta) : null, giro = ok ? R.calidad.giro_max_deg : NaN;
   if (pos) { paso.push(pos.frase); datos.postura = pos.como; datos.inclinacion_pantalla_deg = pos.incl; datos.rumbo_arriba_deg = pos.rumbo_arriba; }
   else if (ok) paso.push('No se sabe cómo iba puesto el teléfono (sin acelerómetro en el cálculo).');
   datos.giro_max_deg = giro;
-  if (isFin(giro)) paso.push(`En el soporte se inclinó hasta ${giro.toFixed(0)}°${giro > GIRO_APRIETA_DEG ? ' (la app lo corrige con el giroscopio)' : ''}.`);
+  if (isFin(giro)) paso.push(`El teléfono se inclinó hasta ${giro.toFixed(0)}°${giro > GIRO_APRIETA_DEG ? ' (la app lo corrige con el giroscopio)' : ''}.`);
   else if (ok) paso.push('No se sabe si el teléfono se movió en el soporte (sin giroscopio útil).');
 
   // GPS y huecos

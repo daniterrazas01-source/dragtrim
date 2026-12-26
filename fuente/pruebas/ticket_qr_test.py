@@ -95,7 +95,8 @@ with sync_playwright() as p:
             f = CAPT / f'ticket_qr_{i}_{k}.png'; pg.screenshot(path=str(f)); capt.append(f)
         fotos.append((nom, capt, r['hitos']))
         if i == 0:
-            ok(r['giro'] and 5 < r['giro'] < 30 and f"hasta {round(r['giro'])}°" in pg.inner_text('#vResultado'), f"la app usó el giroscopio y lo dice (se inclinó {r['giro']:.0f}°)")
+            dice = f"firme ({round(r['giro'])}°)" if r['giro'] <= 10 else f"se inclinó {round(r['giro'])}°"
+            ok(r['giro'] and 2 < r['giro'] < 30 and dice in pg.inner_text('#vResultado'), f"la app usó el giroscopio y lo dice ({dice}; se inclinó {r['giro']:.0f}°)")
             pg.click('#tqCerrar'); ok(pg.is_hidden('#tq') and pg.evaluate("document.activeElement.id") == 'rQR', 'Cerrar regresa al ticket')
             qr(pg); pg.keyboard.press('Escape'); ok(pg.is_hidden('#tq') and not pg.evaluate("document.body.classList.contains('ticketqr')"), 'Escape también')
             qr(pg); pg.set_viewport_size({'width': 832, 'height': 340}); pg.wait_for_timeout(700); m = pg.evaluate(MEDIR)

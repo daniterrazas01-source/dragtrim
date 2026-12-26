@@ -60,7 +60,8 @@ node $S/analizar.js pasada1.jpg pasada2.jpg --boletas boletas.json
   buena. Los umbrales están arriba en `consejos.js`.
 - **Rollout:** en 0 se pide 1 ft de una vez; el número fino, con 3 boletas o más. Probar otro rollout **no necesita otra pasada**: la
   misma corrida se recalcula aquí (`--rollout 0.5`) y en la app ("Recalcular con mis ajustes actuales").
-- **La postura del teléfono no cambia el cálculo;** que se mueva en el soporte, sí.
+- **La postura del teléfono no cambia el cálculo;** que se mueva, sí. Desde la 0.8.9 la corrida lo dice en "Calidad de los datos": "firme (4°)"
+  o "se inclinó 16°, corregido" (más de 10°).
 - Dáselo corto, en palabras suyas: está en la pista, con el teléfono en la mano. Uno o dos cambios por pasada; si mueve varias cosas a
   la vez no se sabe cuál sirvió.
 
@@ -68,7 +69,7 @@ node $S/analizar.js pasada1.jpg pasada2.jpg --boletas boletas.json
 
 Daniel lo planea para su próximo evento; ese día está en la pista con la tablet y el teléfono, y la laptop en su casa.
 
-- **Antes:** que el teléfono abra la app con internet y diga 0.8.8 en Ajustes. Mismo teléfono, mismo soporte bien apretado y mismo
+- **Antes:** que el teléfono abra la app con internet y diga 0.8.8 o más en Ajustes. Mismo teléfono, mismo soporte bien apretado y mismo
   lugar en todas las pasadas; rollout de Ajustes sin mover; stage igual que siempre.
 - **Cada pasada:** foto de la pantalla de los QR y foto de la boleta, juntas en el mismo mensaje (así no se cruzan). Léele los
   números de la boleta para que los confirme, y dile si el QR se leyó completo mientras sigue ahí: si no, otra foto.

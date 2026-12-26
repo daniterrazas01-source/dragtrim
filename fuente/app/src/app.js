@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = window.DragCore;
-  const APP_VERSION = '0.8.8';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
+  const APP_VERSION = '0.8.9';   // sin "beta" desde 0.6.4 (Daniel quitó la etiqueta)
   const $ = (s) => document.querySelector(s);
   const isFin = Number.isFinite;
 
@@ -1057,7 +1057,7 @@
             ${fila('Precisión GPS', isFin(c.hacc_mediana_m) ? `±${c.hacc_mediana_m.toFixed(1)} m` : '—')}
             ${fila('Retraso GPS', `${c.latencia_gps_s.toFixed(2)} s`)}
             ${fila('Acelerómetro', isFin(c.acc_hz) ? `${Math.round(c.acc_hz)} Hz` : 'sin datos')}
-            ${isFin(c.giro_max_deg) ? fila('El teléfono se inclinó', `hasta ${Math.round(c.giro_max_deg)}°, corregido`) : ''}
+            ${isFin(c.giro_max_deg) ? fila('Teléfono', c.giro_max_deg <= 10 ? `firme (${Math.round(c.giro_max_deg)}°)` : `se inclinó ${Math.round(c.giro_max_deg)}°, corregido`) : ''}
             ${isFin(c.ruido_reposo) ? fila('Vibración en reposo', `${c.ruido_reposo.toFixed(2)} m/s²`) : ''}
             ${run.cfg.rollout_ft > 0 && isFin(run.t_rollout) ? fila(`Del primer movimiento a ${run.cfg.rollout_ft} ft`, `${run.t_rollout.toFixed(3)} s`) : ''}
             ${fila('Movimientos ignorados', c.mov_ignorados ? `${c.mov_ignorados} (máx ${fmtV(c.v_max_ignorado_kmh, 0)} ${velU()})` : 'ninguno')}
